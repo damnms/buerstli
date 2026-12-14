@@ -25,7 +25,8 @@ Bluetooth, and that's it — the app doesn't even have the permission to access 
 | Brand | Model | Status | What you see |
 |---|---|---|---|
 | [Laifen](docs/LAIFEN.md) | Wave (LFTB01) | ✅ tested | battery, modes, brushing time, start/stop, the [hidden fourth mode](docs/LAIFEN.md#the-hidden-fourth-mode) – and you can change them |
-| | Wave Pro, Wave SE, Kids TC51 | 🧪 experimental | battery, brushing time, brushing/idle, settings |
+| | Wave Pro | 🧪 experimental ³ | battery, brushing time, brushing/idle, pressure warning; changing settings and brushing time |
+| | Wave SE, Kids TC51 | 🧪 experimental | battery, brushing time, brushing/idle, settings |
 | [Oclean](docs/OCLEAN.md) | X series (X, X Pro, X Ultra, X Pro Elite, …), Z1 | 🧪 experimental | battery, brushing history, score |
 | | other Oclean models | 🧪 experimental | model, battery |
 | [Oral-B](docs/ORAL-B.md) | iO, Genius, Smart, Pro, Triumph | 🧪 experimental | status, mode, pressure, battery, brushing history |
@@ -38,13 +39,16 @@ Bluetooth, and that's it — the app doesn't even have the permission to access 
 ¹ Reading confirmed on a DiamondClean 9000 – thanks to my awesome brother!
 ² The T700 and T501 broadcast encrypted: Bürstli needs the brush's key ([how to get it](docs/XIAOMI.md#bindkey)).
 The T500 must have been set up with Mi Home once.
+³ Reading confirmed by an owner's reports – thanks! Changing settings is new and waits for their test.
 
 Everything each brush shows, its Bluetooth name and what is still untested: follow the brand's link.
 
 ✅ **tested**: confirmed by an owner with Bürstli. 🧪 **experimental**: built from other people's
 research verified on real brushes, or from what the official app does, not yet tried with Bürstli.
 Experimental drivers only read – except Philips Sonicare, where Bürstli also switches mode and
-intensity and sets the clock, as the official app does ([details](docs/SONICARE.md#writing)).
+intensity and sets the clock, as the official app does ([details](docs/SONICARE.md#writing)), and
+the Laifen Wave Pro, where it switches settings and sets the brushing time
+([details](docs/LAIFEN.md#wave-pro-writing)).
 🔍 **recognized**: Bürstli knows the brush and records a report for it. ✋ **any other brush**: pick
 it from the list of nearby devices to record a report.
 

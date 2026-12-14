@@ -7,7 +7,8 @@ import io.github.damnms.buerstli.domain.Switch
 /**
  * Wave Pro (LFTB02-S) payloads. The Pro features are named as confirmed on a real brush by the
  * Home Assistant integration UrbanTechIO/Laifen. The rest of the status layout was found by
- * analysing the official app for interoperability (only the protocol, no code taken over):
+ * analysing the official app for interoperability (only the protocol, no code taken over), and
+ * checked against two Bürstli reports from a real Wave Pro (issue #14):
  *
  *   payload  0      active mode
  *            1      flight mode
@@ -23,11 +24,15 @@ import io.github.damnms.buerstli.domain.Switch
  * The modes themselves are not read: their values aren't part of this status.
  */
 object LaifenWaveProCodec {
-    const val STATUS = 0x0103   // 36-byte status, periodically and on every change
-    const val PRESSURE = 0x020C // live pressure telemetry while brushing
+    const val STATUS = 0x0103    // 36-byte status: right after subscribing, every few seconds and on every change
+    const val VERSION = 0x0104   // firmware as text, sent right after subscribing
+    const val TELEMETRY = 0x020D // about 10 times a second while brushing
     const val MODE_COUNT = 4
 
     private const val MIN_STATUS = 33
+
+    /** Brush's own warning in [TELEMETRY] byte 2: set shortly after the pressure stays too high. */
+    private const val OVER_PRESSURE = 0x02
 
     fun decode(frame: LaifenFrame): BrushState? {
         if (frame.command != STATUS || frame.payload.size < MIN_STATUS) return null
@@ -54,7 +59,76 @@ object LaifenWaveProCodec {
         )
     }
 
-    /** True while the brush is pressed too hard, from the telemetry frame. */
-    fun overPressure(frame: LaifenFrame): Boolean? =
-        if (frame.command == PRESSURE && frame.payload.size >= 3) frame.payload[2].toInt() != 0 else null
+    /** Firmware from [VERSION], e.g. "V1024.T03.B00.H10.D109". */
+    fun decodeVersion(frame: LaifenFrame): String? {
+        if (frame.command != VERSION || frame.payload.isEmpty()) return null
+        if (!frame.payload.all { it in 0x20..0x7E }) return null
+        return String(frame.payload, Charsets.US_ASCII)
+    }
+
+    /** What [TELEMETRY] says while brushing. */
+    data class Telemetry(val brushingSeconds: Int, val pressureHigh: Boolean)
+
+    /**
+     * [TELEMETRY] payload (5 bytes, seen on a real Wave Pro): 0 always 00, 1 seconds brushed,
+     * 2 the brush's pressure warning (02 while it warns), 3-4 smoothed pressure (16 bit BE).
+     * The other telemetry frame, 0x020C, carries the raw pressure (bytes 2-3, 16 bit BE); its
+     * byte 2 is the high byte of that value, not a warning, so it isn't used.
+     */
+    fun decodeTelemetry(frame: LaifenFrame): Telemetry? {
+        if (frame.command != TELEMETRY || frame.payload.size < 3) return null
+        return Telemetry(
+            brushingSeconds = frame.payload[1].toInt() and 0xFF,
+            pressureHigh = (frame.payload[2].toInt() and 0xFF) == OVER_PRESSURE,
+        )
+    }
+
+    // --- writing: the vendor app's commands (Laifen 3.3.4, its Wave Pro screen), see docs/LAIFEN.md ---
+
+    private const val BRUSHING_TIME = 0x0200
+    private const val PRESSURE_REMINDER = 0x020B
+
+    /**
+     * One byte, 01 on, 00 off: what the vendor app's Wave Pro screen sends for each switch. Flight
+     * mode was also confirmed on a real Wave Pro by UrbanTechIO/Laifen. Lift to wake is missing on
+     * purpose: its two-byte command couldn't be tied to the app's switch for certain.
+     */
+    private val switchCommands = mapOf(
+        Switch.REMINDER_30S to 0x010C,
+        Switch.FLIGHT_MODE to 0x0202,
+        Switch.HIGH_FREQUENCY to 0x0203,
+        Switch.DEEP_CLEAN to 0x0207,
+        Switch.ANTI_SPLASH to 0x0210,
+        Switch.POWER_RAMP_UP to 0x0211,
+        Switch.SPIN_DRY to 0x0212,
+        Switch.BRISTLE_PROTECTION to 0x0213,
+    )
+
+    val writableSwitches: Set<Switch> get() = switchCommands.keys + Switch.PRESSURE_WARNING
+
+    /**
+     * [status] is the last status payload; the pressure warning needs it. Null if the switch can't
+     * be changed or the status is missing.
+     */
+    fun encodeSwitch(switch: Switch, on: Boolean, status: ByteArray? = null): ByteArray? {
+        if (switch == Switch.PRESSURE_WARNING) return status?.let { encodePressureWarning(on, it) }
+        return switchCommands[switch]?.let { LaifenFrame.write(it, byteArrayOf(if (on) 0x01 else 0x00)) }
+    }
+
+    /**
+     * The vendor app sends on/off, the threshold (16 bit BE) and one more byte together – exactly
+     * status bytes 26-29 (threshold 0x00DC light, 0x014A medium, 0x01B8 hard). Only on/off changes
+     * here; the rest goes back as the brush reported it.
+     */
+    private fun encodePressureWarning(on: Boolean, status: ByteArray): ByteArray? {
+        if (status.size < 30) return null
+        return LaifenFrame.write(PRESSURE_REMINDER, byteArrayOf(if (on) 0x01 else 0x00, status[27], status[28], status[29]))
+    }
+
+    /** Brushing time of one mode: mode, seconds (16 bit BE). The vendor app sends it for each mode. */
+    fun encodeBrushingDuration(mode: Int, seconds: Int): ByteArray {
+        require(mode in 0 until MODE_COUNT) { "mode $mode" }
+        require(seconds in 0..0xFFFF) { "seconds $seconds" }
+        return LaifenFrame.write(BRUSHING_TIME, byteArrayOf(mode.toByte(), (seconds shr 8).toByte(), seconds.toByte()))
+    }
 }

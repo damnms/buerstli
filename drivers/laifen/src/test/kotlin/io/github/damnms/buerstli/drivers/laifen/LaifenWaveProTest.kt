@@ -20,8 +20,8 @@ import java.util.UUID
 /**
  * The long Laifen frame as described by laifen-toolbox (appendix, read from the vendor app) and
  * the Wave Pro status as confirmed on a real LFTB02-S by the Home Assistant integration
- * (UrbanTechIO/Laifen). There are no captures from a real Wave Pro here yet: frames are built
- * from that documentation. The first Bürstli report from a Wave Pro belongs in here.
+ * (UrbanTechIO/Laifen). Frames from a real Wave Pro (Bürstli reports, issue #14) are in
+ * [WaveProPackets]; the others are built from that documentation.
  */
 class LaifenWaveProTest {
 
@@ -43,6 +43,7 @@ class LaifenWaveProTest {
         flight: Int = 0, reminder: Int = 1, hf: Int = 0,
         deepClean: Int = 1, antiSplash: Int = 0, rampUp: Int = 1, spinDry: Int = 0,
         overPressure: Int = 1, bristle: Int = 1, liftToWake: Int = 0,
+        pressureLevel: List<Int> = listOf(0x01, 0x4A, 0x01), // bytes 27-29 as a real Wave Pro sent them
     ): ByteArray {
         val p = ByteArray(36)
         p[0] = mode.toByte(); p[1] = flight.toByte(); p[2] = battery.toByte(); p[3] = reminder.toByte()
@@ -51,6 +52,7 @@ class LaifenWaveProTest {
         p[13] = running.toByte()
         p[15] = deepClean.toByte(); p[16] = antiSplash.toByte()
         p[24] = rampUp.toByte(); p[25] = spinDry.toByte(); p[26] = overPressure.toByte()
+        pressureLevel.forEachIndexed { i, v -> p[27 + i] = v.toByte() }
         p[30] = bristle.toByte(); p[32] = liftToWake.toByte()
         return p
     }
@@ -139,13 +141,80 @@ class LaifenWaveProTest {
         assertNull(duration(7, listOf(90, 120, 150, 180))) // unknown mode: no guess
     }
 
+    // --- real frames (issue #14) ---
+
     @Test
-    fun `pressure telemetry while brushing`() {
-        fun pressure(flag: Int) = LaifenWaveProCodec.overPressure(
-            LaifenFrame.decode(frame(0x5A, 2, 0x020C, byteArrayOf(3, 1, flag.toByte(), 0x55)))!!,
-        )
-        assertEquals(true, pressure(1))
-        assertEquals(false, pressure(0))
+    fun `the real frames have the long format and an XOR checksum`() {
+        listOf(
+            WaveProPackets.VERSION, WaveProPackets.STATUS_IDLE, WaveProPackets.STATUS_BRUSHING,
+            WaveProPackets.STATUS_STOPPED, WaveProPackets.TELEMETRY_21S, WaveProPackets.TELEMETRY_WARNING,
+            WaveProPackets.RAW_PRESSURE_HIGH_BYTE,
+        ).forEach { assertTrue(LaifenFrame.decode(it)!!.checksumOk) }
+    }
+
+    @Test
+    fun `real status frames`() {
+        val idle = LaifenWaveProCodec.decode(LaifenFrame.decode(WaveProPackets.STATUS_IDLE)!!)!!
+        assertEquals(100, idle.batteryPercent)
+        assertEquals(120, idle.brushingDurationSeconds)
+        assertEquals(Activity.STANDBY, idle.activity)
+        assertEquals(true, idle.switches[Switch.DEEP_CLEAN])
+        assertEquals(false, idle.switches[Switch.ANTI_SPLASH])
+        assertEquals(true, idle.switches[Switch.LIFT_TO_WAKE])
+
+        val brushing = LaifenWaveProCodec.decode(LaifenFrame.decode(WaveProPackets.STATUS_BRUSHING)!!)!!
+        assertEquals(82, brushing.batteryPercent)
+        assertEquals(Activity.BRUSHING, brushing.activity)
+        assertEquals(Activity.STANDBY, LaifenWaveProCodec.decode(LaifenFrame.decode(WaveProPackets.STATUS_STOPPED)!!)!!.activity)
+    }
+
+    @Test
+    fun `real version frame`() {
+        assertEquals("V1024.T03.B00.H10.D109", LaifenWaveProCodec.decodeVersion(LaifenFrame.decode(WaveProPackets.VERSION)!!))
+    }
+
+    @Test
+    fun `telemetry gives the seconds brushed and the brush's own pressure warning`() {
+        val calm = LaifenWaveProCodec.decodeTelemetry(LaifenFrame.decode(WaveProPackets.TELEMETRY_21S)!!)!!
+        assertEquals(21, calm.brushingSeconds)
+        assertFalse(calm.pressureHigh)
+        val warning = LaifenWaveProCodec.decodeTelemetry(LaifenFrame.decode(WaveProPackets.TELEMETRY_WARNING)!!)!!
+        assertEquals(23, warning.brushingSeconds)
+        assertTrue(warning.pressureHigh)
+    }
+
+    @Test
+    fun `the raw pressure frame is no warning, its byte 2 is only the high byte`() {
+        assertNull(LaifenWaveProCodec.decodeTelemetry(LaifenFrame.decode(WaveProPackets.RAW_PRESSURE_HIGH_BYTE)!!))
+    }
+
+    // --- writing ---
+
+    @Test
+    fun `switch commands are long frames from the app`() {
+        assertArrayEquals(Packets.hex("AA-02-07-00-00-01-01-AF"), LaifenWaveProCodec.encodeSwitch(Switch.DEEP_CLEAN, true))
+        assertArrayEquals(Packets.hex("AA-02-02-00-00-01-00-AB"), LaifenWaveProCodec.encodeSwitch(Switch.FLIGHT_MODE, false))
+        assertArrayEquals(Packets.hex("AA-01-0C-00-00-01-01-A7"), LaifenWaveProCodec.encodeSwitch(Switch.REMINDER_30S, true))
+        assertArrayEquals(Packets.hex("AA-02-12-00-00-01-01-BA"), LaifenWaveProCodec.encodeSwitch(Switch.SPIN_DRY, true))
+        // Commands not known for certain are never built.
+        listOf(Switch.LIFT_TO_WAKE, Switch.CHILD_LOCK, Switch.MOTOR).forEach { assertNull(LaifenWaveProCodec.encodeSwitch(it, true)) }
+    }
+
+    @Test
+    fun `the pressure warning goes back with the threshold the brush reported`() {
+        val payload = LaifenFrame.decode(WaveProPackets.STATUS_IDLE)!!.payload // bytes 26-29: 01 01 4A 01
+        assertArrayEquals(Packets.hex("AA-02-0B-00-00-04-00-01-4A-01-ED"), LaifenWaveProCodec.encodeSwitch(Switch.PRESSURE_WARNING, false, payload))
+        assertNull(LaifenWaveProCodec.encodeSwitch(Switch.PRESSURE_WARNING, false)) // no status yet: nothing to send back
+    }
+
+    @Test
+    fun `brushing time per mode, seconds big-endian`() {
+        assertArrayEquals(Packets.hex("AA-02-00-00-00-03-02-01-2C-84"), LaifenWaveProCodec.encodeBrushingDuration(2, 300))
+    }
+
+    @Test
+    fun `power, built the way UrbanTechIO sends it, matches their bytes`() {
+        assertArrayEquals(Packets.hex("AA-01-08-00-00-01-01-A3"), LaifenFrame.write(0x0108, byteArrayOf(1)))
     }
 
     @Test
@@ -157,42 +226,140 @@ class LaifenWaveProTest {
     // --- driver and session ---
 
     @Test
-    fun `claims LFTB02 brushes only, experimental, features read-only`() {
+    fun `claims LFTB02 brushes only, experimental, changes only what is known`() {
         assertTrue(LaifenWaveProDriver.recognizes(Advertisement("LFTB02-S-412B")))
         assertFalse(LaifenWaveProDriver.recognizes(Advertisement("LFTB01-P-1DEE")))
         assertFalse(LaifenWaveProDriver.recognizes(Advertisement("LFTB01-SE-0001")))
         assertEquals(SupportLevel.EXPERIMENTAL, LaifenWaveProDriver.supportLevel)
-        assertTrue(LaifenWaveProDriver.capabilities.switches.values.all { it == Access.READ_ONLY })
+        assertTrue(LaifenWaveProDriver.changesBrush)
+        val writable = LaifenWaveProDriver.capabilities.switches.filterValues { it == Access.READ_WRITE }.keys
+        assertEquals(
+            setOf(
+                Switch.REMINDER_30S, Switch.FLIGHT_MODE, Switch.HIGH_FREQUENCY, Switch.DEEP_CLEAN, Switch.ANTI_SPLASH,
+                Switch.POWER_RAMP_UP, Switch.SPIN_DRY, Switch.PRESSURE_WARNING, Switch.BRISTLE_PROTECTION,
+            ),
+            writable,
+        )
         assertTrue(LaifenWaveProDriver.capabilities.modes.isEmpty())
     }
 
-    private class ListeningOnly : BrushLink {
+    /** A brush that applies switch and duration writes and answers with a status, like the real one. */
+    private inner class FakeWavePro(initial: ByteArray? = null) : BrushLink {
+        private var current: ByteArray = initial ?: status()
         val subscribed = mutableListOf<UUID>()
-        var writes = 0
+        val writes = mutableListOf<ByteArray>()
+        var applies = true
+        lateinit var session: io.github.damnms.buerstli.domain.BrushSession
         override suspend fun read(characteristic: UUID): ByteArray = ByteArray(0)
-        override suspend fun write(characteristic: UUID, data: ByteArray) { writes++ }
         override suspend fun enableNotifications(characteristic: UUID) { subscribed += characteristic }
+        override suspend fun write(characteristic: UUID, data: ByteArray) {
+            writes += data
+            val f = LaifenFrame.decode(data)!!
+            if (applies) {
+                val byteOf = mapOf(
+                    0x010C to 3, 0x0202 to 1, 0x0203 to 12, 0x0207 to 15, 0x0210 to 16, 0x0211 to 24, 0x0212 to 25,
+                    0x020B to 26, 0x0213 to 30,
+                )
+                byteOf[f.command]?.let { at -> current = current.copyOf().also { s -> f.payload.copyInto(s, at) } }
+                if (f.command == 0x0200) {
+                    val m = f.payload[0].toInt()
+                    current = current.copyOf().also { s -> s[4 + 2 * m] = f.payload[1]; s[5 + 2 * m] = f.payload[2] }
+                }
+            }
+            session.onNotification(characteristic, frame(0x5A, 2, 0x0103, current))
+        }
     }
 
+    private fun connected(link: FakeWavePro) = LaifenWaveProDriver.open(link).also { link.session = it }
+
     @Test
-    fun `the session only subscribes and listens, it never writes`() = runTest {
-        val link = ListeningOnly()
-        val session = LaifenWaveProDriver.open(link).apply { start() }
+    fun `listens, keeps telemetry across status frames and forgets the warning after brushing`() = runTest {
+        val link = FakeWavePro()
+        val session = connected(link).apply { start() }
         val ch = LaifenWaveV1Codec.CHARACTERISTIC
 
         assertEquals(listOf(ch), link.subscribed)
-        session.onNotification(ch, frame(0x5A, 3, 0x0103, status(battery = 60, running = 1)))
-        assertEquals(60, session.state.value.batteryPercent)
-        assertEquals(Activity.BRUSHING, session.state.value.activity)
-
-        session.onNotification(ch, frame(0x5A, 2, 0x020C, byteArrayOf(3, 1, 1, 0x40)))
+        session.onNotification(ch, WaveProPackets.VERSION)
+        session.onNotification(ch, WaveProPackets.STATUS_BRUSHING)
+        session.onNotification(ch, WaveProPackets.TELEMETRY_WARNING)
+        assertEquals(23, session.state.value.brushingSeconds)
         assertEquals(true, session.state.value.pressureHigh)
-        assertEquals(60, session.state.value.batteryPercent) // telemetry keeps the rest
+
+        session.onNotification(ch, WaveProPackets.STATUS_BRUSHING) // periodic status while brushing
+        assertEquals(23, session.state.value.brushingSeconds)
+        assertEquals(true, session.state.value.pressureHigh)
+        assertEquals("V1024.T03.B00.H10.D109", session.state.value.firmwareVersion)
+
+        session.onNotification(ch, WaveProPackets.STATUS_STOPPED)
+        assertEquals(23, session.state.value.brushingSeconds) // what was brushed stays visible
+        assertNull(session.state.value.pressureHigh)
 
         session.onNotification(ch, Packets.MODE2_ACTIVE) // other formats: ignored
-        assertEquals(60, session.state.value.batteryPercent)
+        assertEquals(82, session.state.value.batteryPercent)
+        assertTrue(link.writes.isEmpty())
+    }
 
-        assertEquals(CommandResult.Unsupported, session.execute(BrushCommand.SetSwitch(Switch.DEEP_CLEAN, false)))
-        assertEquals(0, link.writes)
+    @Test
+    fun `switching is confirmed by the next status`() = runTest {
+        val link = FakeWavePro(status(antiSplash = 0))
+        val session = connected(link).apply { start() }
+        assertEquals(CommandResult.Confirmed, session.execute(BrushCommand.SetSwitch(Switch.ANTI_SPLASH, true)))
+        assertArrayEquals(Packets.hex("AA-02-10-00-00-01-01-B8"), link.writes.single())
+    }
+
+    @Test
+    fun `a brush that ignores the write is reported`() = runTest {
+        val link = FakeWavePro(status(antiSplash = 0)).apply { applies = false }
+        val session = connected(link).apply { start() }
+        assertEquals(CommandResult.NotApplied, session.execute(BrushCommand.SetSwitch(Switch.ANTI_SPLASH, true)))
+    }
+
+    @Test
+    fun `no high frequency during deep clean, the vendor app refuses it too`() = runTest {
+        val link = FakeWavePro(status(deepClean = 1, hf = 0))
+        val session = connected(link).apply { start() }
+        link.session.onNotification(LaifenWaveV1Codec.CHARACTERISTIC, frame(0x5A, 2, 0x0103, status(deepClean = 1, hf = 0)))
+        assertEquals(CommandResult.Blocked(Switch.DEEP_CLEAN), session.execute(BrushCommand.SetSwitch(Switch.HIGH_FREQUENCY, true)))
+        assertTrue(link.writes.isEmpty())
+        // Switching it off is always fine.
+        assertEquals(CommandResult.Confirmed, session.execute(BrushCommand.SetSwitch(Switch.HIGH_FREQUENCY, false)))
+    }
+
+    @Test
+    fun `the pressure warning is switched with the threshold from the last status`() = runTest {
+        val link = FakeWavePro(status(overPressure = 1, pressureLevel = listOf(0x00, 0xDC, 0x01)))
+        val session = connected(link).apply { start() }
+        link.session.onNotification(LaifenWaveV1Codec.CHARACTERISTIC, frame(0x5A, 2, 0x0103, status(overPressure = 1, pressureLevel = listOf(0x00, 0xDC, 0x01))))
+        assertEquals(CommandResult.Confirmed, session.execute(BrushCommand.SetSwitch(Switch.PRESSURE_WARNING, false)))
+        assertArrayEquals(byteArrayOf(0x00, 0x00, 0xDC.toByte(), 0x01), LaifenFrame.decode(link.writes.single())!!.payload)
+    }
+
+    @Test
+    fun `unknown commands are never sent`() = runTest {
+        val link = FakeWavePro()
+        val session = connected(link).apply { start() }
+        assertEquals(CommandResult.Unsupported, session.execute(BrushCommand.SetSwitch(Switch.LIFT_TO_WAKE, false)))
+        // Before the first status there is no threshold to send back with the pressure warning.
+        assertEquals(CommandResult.Unsupported, session.execute(BrushCommand.SetSwitch(Switch.PRESSURE_WARNING, false)))
+        assertEquals(CommandResult.Unsupported, session.execute(BrushCommand.ActivateMode(1)))
+        assertTrue(link.writes.isEmpty())
+    }
+
+    @Test
+    fun `brushing time goes to all four modes, as the vendor app sends it`() = runTest {
+        val link = FakeWavePro(status(mode = 1, durations = listOf(120, 120, 120, 120)))
+        val session = connected(link).apply { start() }
+        assertEquals(CommandResult.Confirmed, session.execute(BrushCommand.ChangeBrushingDuration(150)))
+        assertEquals(listOf(0, 1, 2, 3), link.writes.map { LaifenFrame.decode(it)!!.payload[0].toInt() })
+        assertEquals(150, session.state.value.brushingDurationSeconds)
+    }
+
+    @Test
+    fun `brushing times the app doesn't offer are refused before sending`() = runTest {
+        val link = FakeWavePro()
+        val session = connected(link).apply { start() }
+        assertTrue(session.execute(BrushCommand.ChangeBrushingDuration(45)) is CommandResult.Invalid)
+        assertTrue(session.execute(BrushCommand.ChangeBrushingDuration(100)) is CommandResult.Invalid)
+        assertTrue(link.writes.isEmpty())
     }
 }

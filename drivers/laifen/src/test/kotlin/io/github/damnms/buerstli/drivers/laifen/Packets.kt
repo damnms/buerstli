@@ -42,3 +42,35 @@ object Packets {
     /** Sent by a real LFTB01-P on its own right after connecting (2026-11-03). */
     val VERSION = hex("AA-01-02-09-02-00-08-59-04-04-03-00-03-F3")
 }
+
+/** Frames from a real Wave Pro (LFTB02-S, firmware 2.0.2.3), from two Bürstli reports in issue #14. */
+object WaveProPackets {
+    private fun hex(s: String) = Packets.hex(s)
+
+    /** Right after subscribing, unasked. */
+    val VERSION = hex("5A-81-04-0F-00-16-56-31-30-32-34-2E-54-30-33-2E-42-30-30-2E-48-31-30-2E-44-31-30-39-B7")
+
+    /** First report: idle, mode 0, 100 %, 4 x 120 s. */
+    val STATUS_IDLE = hex(
+        "5A-81-03-10-00-24-00-00-64-01-00-78-00-78-00-78-00-78-00-00-00-01-00-00-00-00-00-00-00-78-01-00-01-01-4A-01-00-00-01-01-01-05-BE",
+    )
+
+    /** Second report: mode 1, 82 %, brushing started. */
+    val STATUS_BRUSHING = hex(
+        "5A-81-03-35-00-24-01-00-52-01-00-78-00-78-00-78-00-78-00-01-00-01-00-00-00-00-00-78-00-78-01-00-01-01-4A-01-00-00-01-01-01-05-D5",
+    )
+
+    /** Second report: brushing just stopped. */
+    val STATUS_STOPPED = hex(
+        "5A-81-03-7C-00-24-01-00-52-01-00-78-00-78-00-78-00-78-00-02-00-01-00-00-00-00-00-78-00-78-01-00-01-01-4A-01-00-00-01-01-01-05-9F",
+    )
+
+    /** Telemetry 0x020D: 0x15 = 21 s brushed, no warning, smoothed pressure 0x012A. */
+    val TELEMETRY_21S = hex("5A-82-0D-E2-00-05-00-15-00-01-2A-0C")
+
+    /** Telemetry 0x020D: 23 s, the brush warns (byte 2 = 02). */
+    val TELEMETRY_WARNING = hex("5A-82-0D-F8-00-05-00-17-02-01-96-AA")
+
+    /** Raw pressure 0x020C at 0x0164: byte 2 is the high byte, the brush doesn't warn (yet). */
+    val RAW_PRESSURE_HIGH_BYTE = hex("5A-82-0C-00-00-04-03-01-01-64-B7")
+}

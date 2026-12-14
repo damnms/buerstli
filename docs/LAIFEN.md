@@ -5,7 +5,7 @@
 | Model | Bluetooth name | Status | Shows |
 |---|---|---|---|
 | Wave (LFTB01) | `LFTB01-…` except `-SE`, `-C` | ✅ tested on a real LFTB01-P | battery, modes, edit and switch modes, brushing time, 30-second nudge, high frequency ([the hidden fourth mode](#the-hidden-fourth-mode)), start/stop, flight mode, firmware version |
-| Wave Pro (LFTB02) | `LFTB02-S-…` | 🧪 experimental, connects and listens, writes nothing | battery, brushing time, brushing/idle, pressure warning, 30-second nudge, high frequency, flight mode, Pro features (shown) |
+| Wave Pro (LFTB02) | `LFTB02-S-…` | 🧪 experimental; reading confirmed by an owner's reports ([#14](https://github.com/damnms/buerstli/issues/14)); **changes settings** (exception to ADR-6, see [writing](#wave-pro-writing)) | battery, firmware, brushing time (set and live), brushing/idle, pressure warning while brushing; switch: 30-second nudge, high frequency, flight mode, deep clean, anti-splash, ramp-up, spin dry, pressure warning, bristle protection; set: brushing time; shown only: lift to wake |
 | Wave SE (LFTB01-SE) | `LFTB01-SE…` | 🧪 experimental, connects and listens, writes nothing | battery, modes, brushing time, brushing/idle, 30-second nudge, high frequency, flight mode (shown) |
 | Kids TC51 (LFTB01-C) | `LFTB01-C…` | 🧪 experimental, connects and listens, writes nothing; its charging base (`TC51BB…`) is left alone | battery, brushing time, brushing/idle, child lock, 30-second nudge, high frequency, flight mode, ramp-up, spin dry, pressure warning (shown) |
 
@@ -16,7 +16,8 @@ Sources, studied to understand the protocol, no code copied:
 an appendix read from the vendor app), [UrbanTechIO/Laifen](https://github.com/UrbanTechIO/Laifen)
 (Home Assistant integration; it saw the Wave Pro's features change on a real brush), and the
 official app, for the layouts of the newer brushes. The Wave's packets were captured from a real
-brush; they are in the driver's tests (`drivers/laifen/.../Packets.kt`).
+brush; they are in the driver's tests (`drivers/laifen/.../Packets.kt`), and so are the Wave Pro's
+frames from its owner's Bürstli reports (`WaveProPackets`).
 
 ## Wave (LFTB01)
 
@@ -72,8 +73,8 @@ app):
 
 Function 0 is write, 1 read, 2 report, 3 answer. Commands from the app start with `AA`, frames from
 the brush with `5A`. The status is command `0x0103`; the Home Assistant integration's Wave Pro
-packets (`5A C1 03 …`, `5A 81 03 …`) are its answer and report. Bürstli only listens to these
-reports. A boolean is on only for exactly `01`.
+packets (`5A C1 03 …`, `5A 81 03 …`) are its answer and report. A boolean is on only for exactly
+`01`. The XOR is confirmed on frames from a real Wave Pro too.
 
 Status payloads, as the official app reads them:
 
@@ -102,10 +103,56 @@ change on a real brush; the app calls 16 "pressure sensor on" and 30 "sleep prot
 the app reads its bytes from 29 on only if they are there. The Pro and the TC51 send only which
 mode is active, not the modes' values; the SE sends them too.
 
+### Wave Pro: seen on a real brush
+
+Two Bürstli reports from a Wave Pro (firmware `2.0.2.3`, issue #14):
+
+- Right after subscribing, unasked, it sends `0x0104` – the firmware as text, e.g.
+  `V1024.T03.B00.H10.D109` – and the status `0x0103`. The status comes again every few seconds
+  and on every change (brushing starts: byte 13 = 1; it stops: byte 13 = 2). Nothing has to be
+  asked for.
+- While brushing, about ten times a second each:
+  - `0x020D`, 5 bytes: `00`, **seconds brushed**, **`02` while the brush warns of too much
+    pressure** (else `00`), a smoothed pressure (16 bit BE). The warning comes shortly after the
+    pressure stays above the threshold – not on short peaks.
+  - `0x020C`, 4 bytes: `03 01`, the **raw pressure** (16 bit BE). Byte 2 is its high byte, not a
+    warning (the Home Assistant integration reads it as one).
+- Status bytes 26–29: pressure warning on, its threshold (16 bit BE: `00 DC` light, `01 4A`
+  medium, `01 B8` hard – the same unit as the raw pressure), one more byte (`01`). Bytes 20–23
+  changed from `00 00 00 78` to `00 78 00 78` between the two reports: probably the last brushing
+  times, as on the TC51 (unconfirmed).
+
+### Wave Pro: writing
+
+Exception to ADR-6, decided by the maintainer, so that an owner's single test covers it. The
+commands are what the **official app 3.3.4** sends from its Wave Pro screen (studied for
+interoperability; the log tag is `TbDataCommandManager`), in the long frame with counter 0:
+`AA [command] 00 [length 16 bit] [payload] [xor]`. Every change is read back from the next status
+(ADR-2).
+
+| Command | Payload | Setting (status byte) |
+|---|---|---|
+| `0x010C` | `01`/`00` | 30-second nudge (3) – the SE screen sends the same for its nudge |
+| `0x0202` | `01`/`00` | flight mode (1) – also confirmed live by UrbanTechIO/Laifen |
+| `0x0203` | `01`/`00` | high frequency (12) – the app refuses it while deep clean is on ("Please turn off Deep Clean mode first"), Bürstli too |
+| `0x0207` | `01`/`00` | deep clean (15) – the app also has a 4-byte form, not used on this screen |
+| `0x0210` | `01`/`00` | anti-splash (16) |
+| `0x0211` | `01`/`00` | 3-second ramp-up (24) |
+| `0x0212` | `01`/`00` | quick spin-dry (25) |
+| `0x020B` | on, threshold (16 bit BE), one byte | pressure warning (26–29) – Bürstli sends bytes 27–29 back as reported, only on/off changes |
+| `0x0213` | `01`/`00` | bristle protection (30) |
+| `0x0200` | mode, seconds (16 bit BE) | brushing time (4–11), sent once per mode like the app; 60–300 s in 30 s steps |
+
+Not written: **lift to wake** (32–33). Its command `0x0208` has two bytes, but the one place
+in the app that sends it couldn't be tied to the switch for certain. Also in the app, not used:
+`0x0109` mode (1 byte: select, 4 bytes: mode values), `0x0108` power, `0x0216`, `0x0217`
+("zoned seismic sweep", with a number), `0x021C`, `0x021D`, `0x0201`, `0x0223`, `0x02B4`, `0x02BD`,
+`0x02BF`; reads: `AA 41 09 …` (modes table), `AA 41 0B …`.
+
 ## To check on a real brush
 
-1. **Wave Pro:** does the screen fill as soon as it is connected, without Bürstli asking? Other
-   brushes named `LFTB02-S` may send other payloads and show nothing.
+1. **Wave Pro:** do the switches and the brushing time change on the brush, and does the next
+   status say so? Is the pressure warning in Bürstli in step with the brush's own?
 2. **Wave SE:** does it send its status on its own at all? If not, the screen stays empty – and a
    report shows what it sends instead.
 3. **Kids TC51:** do battery, brushing time, child lock and the switches match what the official

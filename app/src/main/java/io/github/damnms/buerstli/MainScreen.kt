@@ -684,20 +684,21 @@ private fun SwitchRow(
     actions: Actions,
 ) {
     val busy = status is SaveStatus.Saving
-    val (title, hint) = when (switch) {
-        Switch.REMINDER_30S -> R.string.switch_reminder to R.string.switch_reminder_hint
-        Switch.HIGH_FREQUENCY -> R.string.switch_hf to R.string.switch_hf_hint
-        Switch.FLIGHT_MODE -> R.string.flight_mode to R.string.switch_flight_hint
-        Switch.DEEP_CLEAN -> R.string.switch_deep_clean to R.string.switch_readonly_hint
-        Switch.ANTI_SPLASH -> R.string.switch_anti_splash to R.string.switch_readonly_hint
-        Switch.POWER_RAMP_UP -> R.string.switch_power_ramp_up to R.string.switch_readonly_hint
-        Switch.SPIN_DRY -> R.string.switch_spin_dry to R.string.switch_readonly_hint
-        Switch.PRESSURE_WARNING -> R.string.switch_pressure_warning to R.string.switch_readonly_hint
-        Switch.BRISTLE_PROTECTION -> R.string.switch_bristle_protection to R.string.switch_readonly_hint
-        Switch.LIFT_TO_WAKE -> R.string.switch_lift_to_wake to R.string.switch_readonly_hint
-        Switch.CHILD_LOCK -> R.string.switch_child_lock to R.string.switch_readonly_hint
-        Switch.MOTOR -> return
+    val title = switchTitle(switch) ?: return
+    val description = when (switch) {
+        Switch.REMINDER_30S -> R.string.switch_reminder_hint
+        Switch.HIGH_FREQUENCY -> R.string.switch_hf_hint
+        Switch.FLIGHT_MODE -> R.string.switch_flight_hint
+        Switch.DEEP_CLEAN -> R.string.switch_deep_clean_hint
+        Switch.ANTI_SPLASH -> R.string.switch_anti_splash_hint
+        Switch.POWER_RAMP_UP -> R.string.switch_power_ramp_up_hint
+        Switch.SPIN_DRY -> R.string.switch_spin_dry_hint
+        Switch.PRESSURE_WARNING -> R.string.switch_pressure_warning_hint
+        Switch.BRISTLE_PROTECTION -> R.string.switch_bristle_protection_hint
+        Switch.LIFT_TO_WAKE, Switch.CHILD_LOCK, Switch.MOTOR -> R.string.switch_readonly_hint
     }
+    // What a switch does only matters where it can be changed; elsewhere say that it is shown only.
+    val hint = if (writable) description else R.string.switch_readonly_hint
     Row(verticalAlignment = Alignment.CenterVertically) {
         Column(Modifier.weight(1f)) {
             Text(stringResource(title), style = MaterialTheme.typography.titleSmall)
@@ -713,6 +714,22 @@ private fun SwitchRow(
     (status as? SaveStatus.Done)?.result?.takeIf { it != CommandResult.Confirmed }?.let { SaveResult(it) }
 }
 
+/** Name of an on/off setting; null for the motor, which has its own button. */
+private fun switchTitle(switch: Switch): Int? = when (switch) {
+    Switch.REMINDER_30S -> R.string.switch_reminder
+    Switch.HIGH_FREQUENCY -> R.string.switch_hf
+    Switch.FLIGHT_MODE -> R.string.flight_mode
+    Switch.DEEP_CLEAN -> R.string.switch_deep_clean
+    Switch.ANTI_SPLASH -> R.string.switch_anti_splash
+    Switch.POWER_RAMP_UP -> R.string.switch_power_ramp_up
+    Switch.SPIN_DRY -> R.string.switch_spin_dry
+    Switch.PRESSURE_WARNING -> R.string.switch_pressure_warning
+    Switch.BRISTLE_PROTECTION -> R.string.switch_bristle_protection
+    Switch.LIFT_TO_WAKE -> R.string.switch_lift_to_wake
+    Switch.CHILD_LOCK -> R.string.switch_child_lock
+    Switch.MOTOR -> null
+}
+
 @Composable
 private fun SaveResult(result: CommandResult) {
     val (text, isError) = when (result) {
@@ -720,6 +737,8 @@ private fun SaveResult(result: CommandResult) {
         CommandResult.NotApplied -> stringResource(R.string.not_applied) to true
         is CommandResult.Failed -> stringResource(R.string.save_failed) to true
         is CommandResult.Unavailable -> stringResource(R.string.unavailable_hf) to true
+        is CommandResult.Blocked ->
+            stringResource(R.string.blocked_by, switchTitle(result.by)?.let { stringResource(it) } ?: result.by.name) to true
         is CommandResult.Invalid, is CommandResult.UnknownMode, CommandResult.Unsupported ->
             stringResource(R.string.invalid) to true
     }

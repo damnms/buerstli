@@ -135,6 +135,13 @@
     <string name="switch_bristle_protection">Borstenschutz</string>
     <string name="switch_lift_to_wake">Anheben zum Aufwecken</string>
     <string name="switch_child_lock">Kindersicherung</string>
+    <string name="switch_deep_clean_hint">Mehr Kraft gegen Beläge, sagt Laifen – und nichts für empfindliche Zähne. Hochfrequenz geht nur, solange das aus ist.</string>
+    <string name="switch_anti_splash_hint">Weniger Spritzer am Spiegel. Sauberer als jede Datenschutzerklärung.</string>
+    <string name="switch_power_ramp_up_hint">Startet sanft und erreicht nach 3 Sekunden volle Kraft. Kein Schreckmoment um 7 Uhr früh.</string>
+    <string name="switch_bristle_protection_hint">Beim Einschlafen dreht die Bürste ihren Kopf, damit die Borsten nicht plattgedrückt werden. Schönheitsschlaf für Borsten.</string>
+    <string name="switch_spin_dry_hint">Kopf nach unten kippen, und sie schüttelt das Wasser selbst ab. Wie ein nasser Hund, nur nützlich.</string>
+    <string name="switch_pressure_warning_hint">Warnt, wenn du zu fest drückst. Bürstli schaltet sie nur ein und aus; wie streng sie ist, bleibt wie eingestellt.</string>
+    <string name="blocked_by">Erst „%1$s“ ausschalten. Darauf besteht auch die offizielle App.</string>
     <string name="switch_readonly_hint">Nur Anzeige – das ändert Bürstli noch nicht.</string>
     <string name="picker_open">Meine Bürste wird nicht unterstützt</string>
     <string name="picker_title">Welche ist deine Bürste?</string>

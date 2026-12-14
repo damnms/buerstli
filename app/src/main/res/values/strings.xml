@@ -136,6 +136,13 @@
     <string name="switch_bristle_protection">Bristle protection</string>
     <string name="switch_lift_to_wake">Lift to wake</string>
     <string name="switch_child_lock">Child lock</string>
+    <string name="switch_deep_clean_hint">More power against plaque, says Laifen – and not for sensitive teeth. High frequency only works while this is off.</string>
+    <string name="switch_anti_splash_hint">Fewer splashes on the mirror. Cleaner than any privacy policy.</string>
+    <string name="switch_power_ramp_up_hint">Starts gently and reaches full power after 3 seconds. No jump scare at 7 a.m.</string>
+    <string name="switch_bristle_protection_hint">When it goes to sleep, the brush turns its head so the bristles don\'t get squashed. Beauty sleep for bristles.</string>
+    <string name="switch_spin_dry_hint">Tilt it head-down and it shakes the water off by itself. A wet dog, but useful.</string>
+    <string name="switch_pressure_warning_hint">Warns when you press too hard. Bürstli only switches it on and off; the strictness stays as set.</string>
+    <string name="blocked_by">Turn off “%1$s” first. The official app insists on that too.</string>
     <string name="switch_readonly_hint">Shown only – Bürstli doesn\'t change this yet.</string>
     <string name="picker_open">My brush isn\'t supported</string>
     <string name="picker_title">Which one is your brush?</string>

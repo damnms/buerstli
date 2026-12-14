@@ -97,5 +97,11 @@ the intensity and sets the brush's clock, so that a single test by an owner cove
 the brush's own list of modes, by reading back (ADR-2) and, for the clock, by reading it first; see
 [SONICARE.md](SONICARE.md#writing).
 
+Second exception, decided by the maintainer: the experimental Laifen Wave Pro driver switches the
+settings whose command the official app's Wave Pro screen sends, and sets the brushing time, after
+an owner's reports confirmed the reading. Guarded by sending only those commands, by refusing what
+the app refuses (high frequency during deep clean) and by reading back (ADR-2); see
+[LAIFEN.md](LAIFEN.md#wave-pro-writing).
+
 For everything else, Bürstli recognizes the brush and lets its owner record a report in the app –
 also from an experimental driver, when something looks wrong.

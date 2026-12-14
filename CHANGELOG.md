@@ -6,6 +6,17 @@ All notable changes to Bürstli are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Laifen Wave Pro: change its settings and the brushing time, as the official app does, each
+  change read back from the brush. Experimental – waiting for its owner's test.
+- Laifen Wave Pro: live brushing time and firmware version.
+
+### Fixed
+- Laifen Wave Pro: the pressure warning came too early; it now follows the brush's own warning.
+
+### Changed
+- Settings that Bürstli only shows now say so.
+
 ## [0.18.0] - 2026-11-05
 
 ### Added

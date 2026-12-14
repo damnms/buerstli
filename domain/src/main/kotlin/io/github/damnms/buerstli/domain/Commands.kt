@@ -23,6 +23,9 @@ sealed interface CommandResult {
     /** Rejected before sending: only possible while [requires] is on. */
     data class Unavailable(val requires: Switch?) : CommandResult
 
+    /** Rejected before sending: only possible while [by] is off (the vendor app asks the same). */
+    data class Blocked(val by: Switch) : CommandResult
+
     /** Rejected before sending: the model has no such mode. */
     data class UnknownMode(val index: Int) : CommandResult
 

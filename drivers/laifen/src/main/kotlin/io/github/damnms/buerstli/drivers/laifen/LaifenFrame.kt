@@ -16,13 +16,29 @@ class LaifenFrame(
     val command: Int,
     val counter: Int,
     val payload: ByteArray,
-    /** XOR of all previous bytes, as for commands. Not confirmed for frames from the brush. */
+    /** XOR of all previous bytes; confirmed on frames from a real Wave Pro (Bürstli reports, #14). */
     val checksumOk: Boolean,
 ) {
     enum class Function { WRITE, READ, REPORT, ANSWER }
 
     companion object {
         private const val HEADER = 6
+
+        /**
+         * A write from the app to the brush: AA, the command, counter 0 (laifen-toolbox: left at 0
+         * outside firmware updates), the length, the payload and the XOR of all of it. The Home
+         * Assistant integration sends exactly this to a real Wave Pro (e.g. power 0x0108).
+         */
+        fun write(command: Int, payload: ByteArray): ByteArray {
+            require(command in 0..0x3FFF) { "command $command" }
+            val body = byteArrayOf(
+                0xAA.toByte(), (command shr 8).toByte(), command.toByte(), 0x00,
+                (payload.size shr 8).toByte(), payload.size.toByte(),
+            ) + payload
+            var cs = 0
+            for (b in body) cs = cs xor (b.toInt() and 0xFF)
+            return body + cs.toByte()
+        }
 
         fun decode(data: ByteArray): LaifenFrame? {
             if (data.size < HEADER + 1) return null
