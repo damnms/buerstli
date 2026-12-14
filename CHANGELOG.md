@@ -6,6 +6,8 @@ All notable changes to Bürstli are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-14
+
 ### Added
 - Laifen Wave Pro: change its settings and the brushing time, as the official app does, each
   change read back from the brush. Experimental – waiting for its owner's test.
