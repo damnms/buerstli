@@ -30,14 +30,28 @@ object OralBCodec {
 
     /**
      * The brush's command characteristic. It also takes commands that change or reset the brush,
-     * so Bürstli writes exactly one thing to it: [selectSession]. Nothing else, anywhere.
+     * so Bürstli writes exactly one thing to it: [selectSession]. The only other write anywhere is
+     * [accessKey] to [ACCESS_CONTROL].
      */
     val CONFIGURE: UUID = uuid("ff21")
+
+    /**
+     * "Access control": from protocol 7 the brush refuses writes to [CONFIGURE] (GATT status 8,
+     * insufficient authorization, seen on a real iO6) until [accessKey] was written here. The
+     * official app (10.9.2) writes it right after connecting, for protocol 7 to 9 only.
+     */
+    val ACCESS_CONTROL: UUID = uuid("ff10")
+
+    /** Whether the brush wants [accessKey] before commands (official app: protocol 7, 8, 9). */
+    fun needsAccessKey(protocol: Int): Boolean = protocol in 7..9
+
+    /** "MGS" – what the official app writes to [ACCESS_CONTROL]. It changes nothing on the brush. */
+    fun accessKey(): ByteArray = byteArrayOf(0x4D, 0x47, 0x53)
 
     /** The session selected through [CONFIGURE]. */
     val SESSION_DATA: UUID = uuid("ff29")
 
-    /** Brush head reminder; the official app subscribes to it and gets the value as a notification. */
+    /** Brush head reminder ("Refill"); readable, and it also notifies. */
     val BRUSH_HEAD: UUID = uuid("ff2d")
 
     /**

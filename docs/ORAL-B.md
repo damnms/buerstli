@@ -2,14 +2,15 @@
 
 Status: experimental (`OralBPassiveDriver`): listens, and connects only briefly to read the battery,
 the brushing history and the brush head reminder.
-Nobody has tried it with Bürstli yet.
+First tried by an owner of an iO6 with Bürstli 0.18.0 ([#15](https://github.com/damnms/buerstli/issues/15)):
+see [seen on a real brush](#seen-on-a-real-brush).
 
 Two sources, and every value below says which one it comes from:
 
 - **oralb-ble** – [Bluetooth-Devices/oralb-ble](https://github.com/Bluetooth-Devices/oralb-ble)
   (MIT), the library behind Home Assistant's Oral-B integration. Verified on many real brushes;
   its test suite provides the real advertisements in our tests.
-- **app** – the official Oral-B app (Android, version 10.8.1), studied to understand the protocol.
+- **app** – the official Oral-B app (Android, version 10.8.1; the access key from 10.9.2), studied to understand the protocol.
   Sound because it is what the vendor's own app does, but **not seen on a real brush yet**. Where
   it disagrees with oralb-ble, the app wins (ADR-6), and the table says so.
 
@@ -110,7 +111,8 @@ values pause for those few seconds.
 ## Brushing history (same short connection) – app
 
 To read session *n* (0 = newest), the app writes `02 n` ("read data") to `FF21` and then reads
-`FF29`. Reading deletes nothing; the app itself remembers which sessions it already has.
+`FF29`. From protocol 7 the brush takes that only after the access key: see
+[access control](#access-control). Reading deletes nothing; the app itself remembers which sessions it already has.
 Bürstli reads sessions 0, 1, 2, … and stops at session id 0, at the app's "no data" filler (every
 byte `0x44`), or after 30 (newer brushes keep 30). If a later read fails, it keeps what it got.
 
@@ -130,10 +132,22 @@ The app also reads low pressure, pressure events, average and maximum pressure a
 protocol 8, tongue time; Bürstli doesn't show those. The brush's clock is set by the official app;
 before 2015 Bürstli assumes it never was and shows no date.
 
+## Access control – app, seen on a real iO6
+
+Right after connecting, the app writes `4D 47 53` (ASCII "MGS") to `FF10` ("access control"), for
+brushes with protocol 7, 8 or 9 only (`Brush.supportsAccessControl()`; app 10.9.2). Until then
+such a brush refuses every write to `FF21` with GATT status 8 (insufficient authorization) –
+reading works without it. A real iO6 (protocol 8) did exactly that with Bürstli 0.18.0. The app
+doesn't pair or bond; there is no `createBond` in it.
+
+Bürstli writes the key before its first session request, for protocol 7 to 9 like the app.
+
 ## Brush head reminder (same short connection) – app
 
-The app subscribes to `FF2D` and gets the value as a notification; Bürstli does the same, waits
-up to 3 seconds and tries once per listening (not every brush has it).
+`FF2D` is readable and also notifies; the app subscribes. A real iO6 answered the read
+(`00 56 00 EF 4E 00 00 00 00`: on, 86 days, 20,207 s left) but sent no notification within three
+seconds. So Bürstli reads it, and only if that gives nothing subscribes and waits up to 3 seconds.
+Once per listening (not every brush has it).
 
 | Byte | Meaning |
 |---|---|
@@ -147,25 +161,41 @@ too, because the app doesn't say what the numbers mean then.
 
 ## Writing
 
-**`02 n` to `FF21` is the only thing Bürstli ever writes to an Oral-B.** `FF21` also takes commands
-that change or reset the brush (in the app, `34` is a factory reset), so the codec builds only this
-one message and refuses any other index; a test checks every write. A user also reports that
+**Bürstli writes exactly two things to an Oral-B: `02 n` to `FF21`, and before it, on protocol 7
+to 9, the access key `4D 47 53` to `FF10`.** The key changes nothing on the brush; it only lets it
+take the request. `FF21` also takes commands that change or reset the brush (in the app, `34` is a
+factory reset), so the codec builds only these and refuses any other session index; a test checks
+every write. A user also reports that
 writing to `FF06` resets the brush (the app calls it the button state); Bürstli never touches it.
+
+## Seen on a real brush
+
+An iO6 (protocol 8, model id 54, `08 36 52 …`) with Bürstli 0.18.0, reports, logs and nRF Connect
+in [#15](https://github.com/damnms/buerstli/issues/15):
+
+- Recognized as **iO Series 6**: byte 9 = `04` is right for it. Status, mode, brushing time,
+  sector and mode order (`FF25` = `00 01 03 02 04 …`) match the brush.
+- **State 9 is a pause** (the app is right, not oralb-ble): pressing the power button during
+  brushing gives 9, and brushing continues the same session.
+- Pressure: the advertisement only says "too high" (bit 7), confirmed; the brush's white (too
+  low) and green (fine) aren't in it.
+- The short connection works; reading `FF05` too (byte 0 & `0x7F` = level, e.g. `0x39` = 57 %).
+  Writing `02 00` to `FF21` failed with GATT status 8 → [access control](#access-control). The
+  brush ends an idle connection itself after about 30 s.
+- `FF2B`, `FF2D` and `FF2E` didn't show in the first report, but in all later ones. The brush's
+  clock was never set (it had only met Bürstli).
+- The brush names its characteristics itself (user descriptions, nRF Connect): `FF21` "Command
+  Status", `FF22` "RTC", `FF23` "Timezone", `FF25` "Brushing Modes", `FF26` "Quadrant Times",
+  `FF29` "Selected Data", `FF0A` "Smiley", `FF0D` "Motion Data Stream", `FF0E` "Dashboard Data
+  Stream", `FF2B` "Color", `FF2D` "Refill", `FF2E` "Brushing Statistics", `FF81`–`FF85` "OTA …".
 
 ## To check on a real brush
 
-What the first reports should answer (the Bürstli report and its log show all of it):
-
-- Does the short connection work, and does the brush advertise again right after? How long is
-  the gap?
-- Does `FF21` accept a write with response (what Bürstli sends)? If not, the history fails with a
-  GATT status in the log.
-- Battery, history and brush head: the same values as in the official app? Are the session times
-  right? Bürstli takes the brush's clock as UTC, since the app sets it from UTC and writes the
-  time zone separately (`FF23`).
-- State 9: really a pause (the app), or off (oralb-ble)?
+- With the access key: does the history come, with the same sessions as the official app? Are the
+  session times right once the clock is set? Bürstli takes the brush's clock as UTC, since the app
+  sets it from UTC and writes the time zone separately (`FF23`).
 - Mode 7 on older brushes: Pro Clean (the app) or Turbo (oralb-ble)?
-- Byte 9 from protocol 8: the right iO series? Which products are model ids 165 and 166?
+- Which products are model ids 165 and 166?
 - Brush head reminder in state `FE` ("interval"): what do the numbers mean then?
 
 ## Looking things up again

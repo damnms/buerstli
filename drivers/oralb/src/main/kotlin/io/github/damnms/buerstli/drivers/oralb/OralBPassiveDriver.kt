@@ -25,7 +25,8 @@ import java.util.UUID
  * Oral-B brushes that broadcast their state (iO, Genius, Smart, Pro, Triumph). Listens, and
  * connects only for a moment to read what the brush doesn't broadcast: battery, history and the
  * brush head reminder.
- * Read-only: the only thing ever written is the read request for a session (official app).
+ * Read-only: the only things ever written are the read request for a session and, before it on
+ * newer brushes, the access key that lets the brush take that request (both as the official app).
  */
 object OralBPassiveDriver : ToothbrushDriver {
     override val model = BrushModel(brand = "Oral-B", name = "Bluetooth toothbrush")
@@ -90,6 +91,7 @@ private class OralBSession : BrushSession {
         }
         if (!historyRead) {
             try {
+                if (OralBCodec.needsAccessKey(p)) link.write(OralBCodec.ACCESS_CONTROL, OralBCodec.accessKey())
                 val history = readHistory(link, p)
                 _state.value = _state.value.copy(history = history)
                 historyRead = true
@@ -99,13 +101,25 @@ private class OralBSession : BrushSession {
         }
         if (!brushHeadTried) {
             brushHeadTried = true // optional: not every brush has it, so one try is enough
-            readBrushHead(link)
+            readBrushHead(link, p)
         }
         failure?.let { throw it }
     }
 
-    /** Subscribe, as the official app does, and wait a moment for the value. */
-    private suspend fun readBrushHead(link: BrushLink) {
+    /**
+     * Read it (a real iO6 answered the read, but sent no notification within the wait); if that
+     * gives nothing, subscribe and wait a moment, as before.
+     */
+    private suspend fun readBrushHead(link: BrushLink, protocol: Int) {
+        val read = try {
+            OralBCodec.brushHead(protocol, link.read(OralBCodec.BRUSH_HEAD))
+        } catch (_: IOException) {
+            null
+        }
+        if (read != null) {
+            _state.update { it.copy(brushHeadLeft = read) }
+            return
+        }
         val arrived = CompletableDeferred<Unit>()
         brushHeadArrived = arrived
         try {

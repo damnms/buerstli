@@ -6,6 +6,11 @@ All notable changes to Bürstli are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- Oral-B iO (and other newer Oral-B brushes): the brushing history stayed empty because the brush
+  wants a key first. Bürstli now sends it like the official app – thanks to an iO6 owner's logs.
+- Oral-B: the brush head reminder is read directly, so it shows up.
+
 ## [0.19.0] - 2026-12-14
 
 ### Added

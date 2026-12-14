@@ -86,13 +86,15 @@ messenger, e-mail or as a [GitHub issue](../../issues/new?template=new-brush.yml
 
 What a report would settle, per brand:
 
-- **Laifen Wave Pro, SE, Kids TC51:** does the screen fill, and does it match the official app?
-  [What to check](docs/LAIFEN.md#to-check-on-a-real-brush)
+- **Laifen Wave Pro:** reading is confirmed – thanks! Do switching the settings and the brushing
+  time work on the brush? **Wave SE, Kids TC51:** does the screen fill, and does it match the
+  official app? [What to check](docs/LAIFEN.md#to-check-on-a-real-brush)
 - **Oclean:** model and battery for every Oclean, the brushing history for the X series and the Z1.
   Bürstli only asks for the data; it never sends the command the app deletes the history with.
   One report from an X or X Pro answers most of it. [What to check](docs/OCLEAN.md#to-check-on-a-real-brush)
-- **Oral-B:** battery, brushing history and brush head reminder come from studying the official
-  app. One report from an iO and one from an older Genius or Smart would settle most of it.
+- **Oral-B:** an iO6 owner's reports confirmed status, mode, pressure, battery and the iO series –
+  thanks! Still open: does the brushing history come now that Bürstli sends the access key the
+  official app sends? And one report from an older Genius or Smart would settle the rest.
   [What to check](docs/ORAL-B.md#to-check-on-a-real-brush)
 - **Philips Sonicare 7100 (HX742X):** it speaks a different protocol ("Condor"), [written
   down](docs/SONICARE.md#condor--app) from the official app. A report shows whether it answers the

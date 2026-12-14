@@ -214,7 +214,8 @@ class OralBTest {
         } catch (_: IOException) {
         }
 
-        assertEquals(listOf(OralBCodec.BATTERY), link.reads) // the history read failed at its write
+        // The history failed at its first write; the brush head was tried once anyway.
+        assertEquals(listOf(OralBCodec.BATTERY, OralBCodec.BRUSH_HEAD), link.reads)
         assertEquals(75, session.state.value.batteryPercent)
         assertTrue(session.wantsPoll) // the history is still missing
         session.onAdvertisement(ad(brushing)) // advertisements don't wipe the battery
@@ -277,10 +278,15 @@ class OralBTest {
         }
     }
 
-    /** A brush with [count] sessions (newest has id [count]), battery 80 %; checks every write. */
-    private class FakeHistory(val count: Int, val failAt: Int? = null) : BrushLink {
+    /**
+     * A brush with [count] sessions (newest has id [count]), battery 80 %; checks every write. Like
+     * a real iO6 it refuses session requests until the access key came, if [locked].
+     */
+    private class FakeHistory(val count: Int, val failAt: Int? = null, val locked: Boolean = true) : BrushLink {
         var selected: Int? = null
         val writes = mutableListOf<String>()
+        var unlocked = !locked
+        val keys = mutableListOf<String>()
         override suspend fun read(characteristic: UUID): ByteArray = when (characteristic) {
             OralBCodec.BATTERY -> byteArrayOf(0x50, 0, 0)
             OralBCodec.SESSION_DATA -> {
@@ -293,9 +299,16 @@ class OralBTest {
         }
         override suspend fun write(characteristic: UUID, data: ByteArray) {
             val bytes = data.joinToString("-") { "%02X".format(it) }
+            if (characteristic == OralBCodec.ACCESS_CONTROL) {
+                check(bytes == "4D-47-53") { "unexpected access key $bytes" }
+                keys += bytes
+                unlocked = true
+                return
+            }
             writes += bytes
             check(characteristic == OralBCodec.CONFIGURE) { "write to $characteristic" }
             check(data.size == 2 && data[0] == 0x02.toByte()) { "unexpected write $bytes" }
+            if (!unlocked) throw IOException("GATT status 8")
             selected = data[1].toInt()
         }
         override suspend fun enableNotifications(characteristic: UUID) {
@@ -373,6 +386,7 @@ class OralBTest {
             else -> throw IOException("not readable")
         }
         override suspend fun write(characteristic: UUID, data: ByteArray) {
+            if (characteristic == OralBCodec.ACCESS_CONTROL) return
             check(characteristic == OralBCodec.CONFIGURE && data.size == 2 && data[0] == 0x02.toByte())
         }
         override suspend fun enableNotifications(characteristic: UUID) {
@@ -400,5 +414,54 @@ class OralBTest {
         session.poll(FakeHistory(count = 1)) // its subscription fails
         assertNull(session.state.value.brushHeadLeft)
         assertFalse(session.wantsPoll)
+    }
+
+    // --- access control (official app 10.9.2; a real iO6 refused 02 00 with GATT status 8 without it) ---
+
+    @Test
+    fun `protocol 7 to 9 get the access key before the first session request, older ones don't`() = runTest {
+        assertTrue((7..9).all { OralBCodec.needsAccessKey(it) })
+        assertTrue((1..6).none { OralBCodec.needsAccessKey(it) })
+
+        val io6 = OralBPassiveDriver.open(NoLink).apply { start(); onAdvertisement(ad(standby)) } // protocol 8
+        val locked = FakeHistory(count = 2)
+        io6.poll(locked)
+        assertEquals(listOf("4D-47-53"), locked.keys)
+        assertEquals(2, io6.state.value.history.size)
+
+        val older = OralBPassiveDriver.open(NoLink).apply { start(); onAdvertisement(ad("06-32-6B-02-72-00-00-01-01-00-04")) }
+        val open = FakeHistory(count = 2, locked = false)
+        older.poll(open)
+        assertTrue(open.keys.isEmpty())
+        assertEquals(2, older.state.value.history.size)
+    }
+
+    @Test
+    fun `the access key is the app's three bytes, and a fresh copy each time`() {
+        assertEquals("4D-47-53", OralBCodec.accessKey().joinToString("-") { "%02X".format(it) })
+        OralBCodec.accessKey()[0] = 0
+        assertEquals(0x4D.toByte(), OralBCodec.accessKey()[0])
+    }
+
+    /** The brush head reminder is readable; the real iO6 sent no notification in time. */
+    private class FakeReadableReminder(val value: ByteArray) : BrushLink {
+        var subscribed = false
+        override suspend fun read(characteristic: UUID): ByteArray = when (characteristic) {
+            OralBCodec.BATTERY -> byteArrayOf(0x39, 0, 0)
+            OralBCodec.SESSION_DATA -> ByteArray(23)
+            OralBCodec.BRUSH_HEAD -> value
+            else -> throw IOException("not readable")
+        }
+        override suspend fun write(characteristic: UUID, data: ByteArray) {}
+        override suspend fun enableNotifications(characteristic: UUID) { subscribed = true }
+    }
+
+    @Test
+    fun `the brush head reminder is read, as a real iO6 gave it`() = runTest {
+        val session = OralBPassiveDriver.open(NoLink).apply { start(); onAdvertisement(ad(standby)) }
+        val link = FakeReadableReminder(hex("00-56-00-EF-4E-00-00-00-00")) // nRF Connect, issue #15
+        session.poll(link)
+        assertEquals(BrushHeadLeft(days = 86, brushingSeconds = 20207), session.state.value.brushHeadLeft)
+        assertFalse(link.subscribed)
     }
 }
