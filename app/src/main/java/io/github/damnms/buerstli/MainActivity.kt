@@ -52,6 +52,8 @@ fun App(vm: BrushViewModel = viewModel()) {
     val durationSave by vm.durationSave.collectAsStateWithLifecycle()
     val logLines by vm.diagnostics.lines.collectAsStateWithLifecycle()
     val switchSave by vm.switchSave.collectAsStateWithLifecycle()
+    val settingSave by vm.settingSave.collectAsStateWithLifecycle()
+    val sectorDraft by vm.sectorDraft.collectAsStateWithLifecycle()
     val capture by vm.capture.collectAsStateWithLifecycle()
     val nearby by vm.nearby.collectAsStateWithLifecycle()
 
@@ -77,6 +79,7 @@ fun App(vm: BrushViewModel = viewModel()) {
         saveStatus = saveStatus,
         duration = DurationUi(durationDraft, durationSave),
         switchSave = switchSave,
+        settings = SettingsUi(settingSave, sectorDraft),
         capture = capture,
         nearby = nearby,
         logLines = logLines,
@@ -94,6 +97,12 @@ fun App(vm: BrushViewModel = viewModel()) {
             saveDuration = vm::saveDuration,
             discardDuration = vm::discardDuration,
             setSwitch = vm::setSwitch,
+            setModeCycle = vm::setModeCycle,
+            editSector = vm::editSector,
+            saveSector = vm::saveSector,
+            discardSector = vm::discardSector,
+            setRingColor = vm::setRingColor,
+            resetBrushHead = vm::resetBrushHead,
             startCapture = vm::startCapture,
             finishCapture = vm::finishCapture,
             finishRecording = vm::finishRecording,

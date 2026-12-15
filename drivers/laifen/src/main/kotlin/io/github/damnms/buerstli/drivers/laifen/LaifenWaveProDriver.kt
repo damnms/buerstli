@@ -99,7 +99,7 @@ internal class LaifenWaveProSession(
     override suspend fun execute(command: BrushCommand): CommandResult = when (command) {
         is BrushCommand.SetSwitch -> setSwitch(command.switch, command.on)
         is BrushCommand.ChangeBrushingDuration -> changeBrushingDuration(command.seconds)
-        is BrushCommand.ChangeModeSettings, is BrushCommand.ActivateMode -> CommandResult.Unsupported
+        else -> CommandResult.Unsupported
     }
 
     private suspend fun setSwitch(switch: Switch, on: Boolean): CommandResult {

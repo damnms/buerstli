@@ -10,6 +10,7 @@ import io.github.damnms.buerstli.capture.CaptureState
 import io.github.damnms.buerstli.domain.BrushCommand
 import io.github.damnms.buerstli.domain.BrushState
 import io.github.damnms.buerstli.domain.CommandResult
+import io.github.damnms.buerstli.domain.ModeName
 import io.github.damnms.buerstli.domain.ParameterKind
 import io.github.damnms.buerstli.domain.Switch
 import kotlinx.coroutines.ExperimentalCoroutinesApi
@@ -130,7 +131,48 @@ class BrushViewModel(app: Application) : AndroidViewModel(app) {
     private val _switchSave = MutableStateFlow<Map<Switch, SaveStatus>>(emptyMap())
     val switchSave: StateFlow<Map<Switch, SaveStatus>> = _switchSave.asStateFlow()
 
+    /** Save status of the other settings (mode cycle, area timer, ring colour, brush head), by [Setting]. */
+    private val _settingSave = MutableStateFlow<Map<Setting, SaveStatus>>(emptyMap())
+    val settingSave: StateFlow<Map<Setting, SaveStatus>> = _settingSave.asStateFlow()
+
+    /** Unsaved seconds per mouth area, null = no edit. */
+    private val _sectorDraft = MutableStateFlow<Int?>(null)
+    val sectorDraft: StateFlow<Int?> = _sectorDraft.asStateFlow()
+
     fun find() = connector.find()
+
+    private fun runSetting(setting: Setting, command: BrushCommand, onConfirmed: () -> Unit = {}) {
+        val connected = connection.value as? Connection.Connected ?: return
+        _settingSave.update { it + (setting to SaveStatus.Saving) }
+        viewModelScope.launch {
+            diagnostics.log("$setting: $command")
+            val result = connected.session.execute(command)
+            diagnostics.log("$setting: $result")
+            if (result == CommandResult.Confirmed) onConfirmed()
+            _settingSave.update { it + (setting to SaveStatus.Done(result)) }
+        }
+    }
+
+    fun setModeCycle(modes: List<ModeName>) = runSetting(Setting.MODE_CYCLE, BrushCommand.SetModeCycle(modes))
+
+    fun editSector(seconds: Int) {
+        _sectorDraft.value = if (seconds == brushState.value?.sectorSeconds) null else seconds
+        _settingSave.update { it - Setting.SECTOR_TIMER }
+    }
+
+    fun discardSector() {
+        _sectorDraft.value = null
+        _settingSave.update { it - Setting.SECTOR_TIMER }
+    }
+
+    fun saveSector() {
+        val seconds = _sectorDraft.value ?: return
+        runSetting(Setting.SECTOR_TIMER, BrushCommand.SetSectorSeconds(seconds)) { _sectorDraft.value = null }
+    }
+
+    fun setRingColor(rgb: Int) = runSetting(Setting.RING_COLOR, BrushCommand.SetRingColor(rgb))
+
+    fun resetBrushHead() = runSetting(Setting.BRUSH_HEAD, BrushCommand.ResetBrushHead)
 
     /** Switches apply at once: a toggle with a separate save button would be silly. */
     fun setSwitch(switch: Switch, on: Boolean) {
@@ -210,3 +252,6 @@ class BrushViewModel(app: Application) : AndroidViewModel(app) {
         connector.close()
     }
 }
+
+/** The settings that aren't switches, modes or the brushing time. */
+enum class Setting { MODE_CYCLE, SECTOR_TIMER, RING_COLOR, BRUSH_HEAD }

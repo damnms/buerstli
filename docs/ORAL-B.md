@@ -21,7 +21,7 @@ No code was copied from either; this file describes the protocol in our own word
 
 | Models | Recognized by | Status | Shows |
 |---|---|---|---|
-| iO, Genius, Smart, Pro, Triumph | manufacturer data of Procter & Gamble in the broadcast | 🧪 experimental: listens, connects briefly for what it doesn't broadcast | status, mode, brushing time, pressure, mouth area, exact iO series, battery level, brushing history, brush head reminder |
+| iO, Genius, Smart, Pro, Triumph | manufacturer data of Procter & Gamble in the broadcast | 🧪 experimental: listens, connects briefly for what it doesn't broadcast; **changes settings** (exception to ADR-6, see [writing](#writing)) | status, mode, brushing time, pressure, mouth area, exact iO series, battery level, brushing history, brush head reminder; change: modes on the button, area timer, ring colour, new brush head; sets the clock |
 
 ## Advertisements
 
@@ -165,12 +165,27 @@ too, because the app doesn't say what the numbers mean then.
 
 ## Writing
 
-**Bürstli writes exactly two things to an Oral-B: `02 n` to `FF21`, and before it, on protocol 7
-to 9, the access key `4D 47 53` to `FF10`.** The key changes nothing on the brush; it only lets it
-take the request. `FF21` also takes commands that change or reset the brush (in the app, `34` is a
-factory reset), so the codec builds only these and refuses any other session index; a test checks
-every write. A user also reports that
-writing to `FF06` resets the brush (the app calls it the button state); Bürstli never touches it.
+Exception to ADR-6, decided by the maintainer after the iO6 owner confirmed the reading
+(Bürstli 0.20.0). Bürstli writes exactly what the official app 10.9.2 writes, only these, and
+reads every setting back (ADR-2):
+
+- the access key `4D 47 53` to `FF10` (protocol 7 to 9) at the start of every short connection;
+- `02 n` to `FF21` for session *n* of the history;
+- the **clock**, once per listening, where the brush has `FF22`: `26` to `FF21`, then `FF22` and
+  `FF23` from the phone's clock and time zone;
+- what the user changes, each as an announcement on `FF21` and the value
+  ([settings](#settings--app-1092)): **modes on the button** (`29`, `FF25`; the choices are every
+  mode seen in the brush's list while Bürstli listens), **area timer** (`2A`, `FF26`; only the
+  8-byte form, the same seconds for every area, 10–60 s in steps of 5 – Bürstli's choice),
+  **ring colour** (`2F`, `FF2B`, then `10 31`), **new brush head** (`31`, `FF2D`: 90 days,
+  21,600 s, like the app).
+
+A change waits for the next short connection; the adapter starts one at once (every 5 s at most)
+while the brush is idle, and gives up after 2 minutes. `FF21` also takes commands that change or
+reset the brush (in the app, `32` resets the settings, `34` is a factory reset, `F0` are debug
+commands), so the codec builds only the ones above; a test checks every write. A user also
+reports that writing to `FF06` resets the brush (the app calls it the button state); Bürstli never
+touches it.
 
 ## Seen on a real brush
 
@@ -198,6 +213,8 @@ in [#15](https://github.com/damnms/buerstli/issues/15):
 
 ## To check on a real brush
 
+- The settings (0.20.0): do modes, area timer, ring colour and "new head" change on the brush,
+  and does Bürstli read the new value back? Does the clock come out right (dates in the history)?
 - Does the history match the official app's (sessions, times, modes)? Are the session times
   right once the clock is set?
 - "Too much pressure": the iO6 showed 1 s on nearly every session (bytes 10–11, tenths of a
@@ -267,8 +284,9 @@ statistics · `FF81`–`FF85` firmware update.
 
 ## Settings – app 10.9.2
 
-What the official app changes on a brush and how, for a later driver. **Nothing here was tried on
-a real brush**; under ADR-6 it waits for an owner. Every setting is the announcement on `FF21`
+What the official app changes on a brush and how. Bürstli uses the clock, the modes, the area
+timer, the ring colour and the brush head reminder ([writing](#writing)); **none of it was tried on
+a real brush yet**. Every setting is the announcement on `FF21`
 (above) immediately followed by the value on its own characteristic, as one list of writes; the
 access key comes first on protocol 7 to 9.
 

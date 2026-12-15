@@ -18,6 +18,15 @@ data class Capabilities(
     val switches: Map<Switch, Access> = emptyMap(),
     /** Null if Bürstli can't read a brushing history; EXPERIMENTAL until checked on a real brush. */
     val history: SupportLevel? = null,
+    /**
+     * Settings a driver can change where the brush has them; each shows up once the brush reported
+     * its current value (see [BrushState.modeCycle], [BrushState.sectorSeconds], [BrushState.ringColor],
+     * [BrushState.brushHeadLeft]).
+     */
+    val modeCycle: Boolean = false,
+    val sectorSeconds: DurationSpec? = null,
+    val ringColor: Boolean = false,
+    val brushHeadReset: Boolean = false,
 ) {
     fun mode(index: Int): ModeSpec? = modes.firstOrNull { it.index == index }
 }
@@ -59,6 +68,14 @@ data class BrushState(
     val firmwareVersion: String? = null,
     /** Brushing sessions the brush remembers, newest first. Bürstli stores none of them itself. */
     val history: List<BrushingRecord> = emptyList(),
+    /** The modes the button steps through, in order; null if unknown. */
+    val modeCycle: List<ModeName>? = null,
+    /** Modes the brush may have in its cycle, for choosing; null if unknown. */
+    val modeCycleChoices: List<ModeName>? = null,
+    /** Seconds per mouth area of the area timer, if all areas have the same. */
+    val sectorSeconds: Int? = null,
+    /** Colour of the light ring, 0xRRGGBB. */
+    val ringColor: Int? = null,
 ) {
     companion object {
         val UNKNOWN = BrushState()

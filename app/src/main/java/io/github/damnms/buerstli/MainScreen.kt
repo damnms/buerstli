@@ -5,7 +5,13 @@ import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.clip
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
@@ -17,6 +23,7 @@ import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.AssistChip
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
+import androidx.compose.material3.Checkbox
 import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.LinearProgressIndicator
@@ -47,6 +54,7 @@ import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import io.github.damnms.buerstli.ble.Connection
 import io.github.damnms.buerstli.domain.BrushState
@@ -73,6 +81,12 @@ class Actions(
     val saveDuration: () -> Unit,
     val discardDuration: () -> Unit,
     val setSwitch: (Switch, Boolean) -> Unit,
+    val setModeCycle: (List<io.github.damnms.buerstli.domain.ModeName>) -> Unit,
+    val editSector: (seconds: Int) -> Unit,
+    val saveSector: () -> Unit,
+    val discardSector: () -> Unit,
+    val setRingColor: (rgb: Int) -> Unit,
+    val resetBrushHead: () -> Unit,
     val startCapture: (untilStopped: Boolean) -> Unit,
     val finishCapture: () -> Unit,
     val finishRecording: () -> Unit,
@@ -87,6 +101,8 @@ class Actions(
 
 class DurationUi(val draft: Int?, val save: SaveStatus?)
 
+class SettingsUi(val save: Map<Setting, SaveStatus>, val sectorDraft: Int?)
+
 @Composable
 fun MainScreen(
     connection: Connection,
@@ -95,6 +111,7 @@ fun MainScreen(
     saveStatus: Map<Int, SaveStatus>,
     duration: DurationUi,
     switchSave: Map<Switch, SaveStatus>,
+    settings: SettingsUi,
     capture: io.github.damnms.buerstli.capture.CaptureState,
     nearby: List<Nearby>?,
     logLines: List<String>,
@@ -117,7 +134,7 @@ fun MainScreen(
                 if (nearby != null && capture is io.github.damnms.buerstli.capture.CaptureState.Idle) {
                     PickerContent(nearby, actions)
                 } else {
-                    ConnectionContent(connection, brushState, drafts, saveStatus, duration, switchSave, capture, actions)
+                    ConnectionContent(connection, brushState, drafts, saveStatus, duration, switchSave, settings, capture, actions)
                 }
             }
             if (logLines.isNotEmpty()) LogCard(logLines)
@@ -163,6 +180,7 @@ private fun ConnectionContent(
     saveStatus: Map<Int, SaveStatus>,
     duration: DurationUi,
     switchSave: Map<Switch, SaveStatus>,
+    settings: SettingsUi,
     capture: io.github.damnms.buerstli.capture.CaptureState,
     actions: Actions,
 ) {
@@ -205,7 +223,7 @@ private fun ConnectionContent(
             if (brushState == null) {
                 Busy(stringResource(R.string.waiting_for_status), null)
             } else {
-                BrushView(connection.driver, brushState, drafts, saveStatus, duration, switchSave, editable = true, actions)
+                BrushView(connection.driver, brushState, drafts, saveStatus, duration, switchSave, settings, editable = true, actions)
             }
             OutlinedButton(onClick = actions.disconnect) { Text(stringResource(R.string.disconnect)) }
             // Experimental brushes already offer the report in their note above.
@@ -221,7 +239,7 @@ private fun ConnectionContent(
                 stringResource(R.string.try_again),
                 actions.find,
             )
-            brushState?.let { BrushView(connection.driver, it, drafts, saveStatus, duration, switchSave, editable = false, actions) }
+            brushState?.let { BrushView(connection.driver, it, drafts, saveStatus, duration, switchSave, settings, editable = false, actions) }
         }
         Connection.NotFound -> {
             Message(
@@ -273,6 +291,7 @@ private fun BrushView(
     saveStatus: Map<Int, SaveStatus>,
     duration: DurationUi,
     switchSave: Map<Switch, SaveStatus>,
+    settings: SettingsUi,
     editable: Boolean,
     actions: Actions,
 ) {
@@ -326,6 +345,7 @@ private fun BrushView(
             actions = actions,
         )
     }
+    OtherSettings(driver.capabilities, state, settings, editable, actions)
     driver.capabilities.history?.let { level ->
         HistoryCard(state.history, experimental = level == SupportLevel.EXPERIMENTAL)
     }
@@ -471,6 +491,123 @@ private fun DurationCard(
             }
         }
         (ui.save as? SaveStatus.Done)?.let { SaveResult(it.result) }
+    }
+}
+
+/** Colours offered for the light ring; the last but one is the orange the iO6 came with. */
+private val RING_COLORS = listOf(
+    0xFFFFFF, 0xFF0000, 0xFF6400, 0xFFC800, 0x00FF00,
+    0x00FFC8, 0x0064FF, 0x0000FF, 0x9600FF, 0xFF0096,
+)
+
+/** Settings beyond switches, modes and brushing time; each card shows once the brush reported its value. */
+@Composable
+private fun OtherSettings(
+    caps: io.github.damnms.buerstli.domain.Capabilities,
+    state: BrushState,
+    ui: SettingsUi,
+    editable: Boolean,
+    actions: Actions,
+) {
+    if (caps.brushHeadReset && state.brushHeadLeft != null) InfoCard {
+        val status = ui.save[Setting.BRUSH_HEAD]
+        Text(stringResource(R.string.head_title), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.head_hint), style = MaterialTheme.typography.bodySmall)
+        Button(onClick = actions.resetBrushHead, enabled = editable && status !is SaveStatus.Saving) {
+            Text(stringResource(R.string.head_reset))
+        }
+        SettingStatus(status)
+    }
+    val cycle = state.modeCycle
+    val choices = state.modeCycleChoices
+    if (caps.modeCycle && cycle != null && choices != null) InfoCard {
+        val status = ui.save[Setting.MODE_CYCLE]
+        val saving = status is SaveStatus.Saving
+        Text(stringResource(R.string.cycle_title), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.cycle_hint), style = MaterialTheme.typography.bodySmall)
+        (cycle + choices.filter { it !in cycle }).forEach { mode ->
+            val on = mode in cycle
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Checkbox(
+                    checked = on,
+                    // The last mode stays: a button without modes would be a paperweight.
+                    enabled = editable && !saving && !(on && cycle.size == 1),
+                    onCheckedChange = { checked -> actions.setModeCycle(if (checked) cycle + mode else cycle - mode) },
+                )
+                Text(
+                    if (on) "${cycle.indexOf(mode) + 1}. ${modeLabel(mode)}" else modeLabel(mode),
+                    style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+        SettingStatus(status)
+    }
+    val spec = caps.sectorSeconds
+    val onBrush = state.sectorSeconds
+    if (spec != null && onBrush != null) InfoCard {
+        val status = ui.save[Setting.SECTOR_TIMER]
+        val saving = status is SaveStatus.Saving
+        val shown = ui.sectorDraft ?: onBrush
+        Text(stringResource(R.string.sector_title), style = MaterialTheme.typography.titleMedium)
+        Text(
+            stringResource(R.string.sector_value, shown),
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold,
+        )
+        Slider(
+            value = shown.toFloat().coerceIn(spec.seconds.first.toFloat(), spec.seconds.last.toFloat()),
+            onValueChange = {
+                val snapped = spec.seconds.first +
+                    ((it - spec.seconds.first) / spec.stepSeconds).roundToInt() * spec.stepSeconds
+                actions.editSector(snapped)
+            },
+            valueRange = spec.seconds.first.toFloat()..spec.seconds.last.toFloat(),
+            steps = ((spec.seconds.last - spec.seconds.first) / spec.stepSeconds - 1).coerceAtLeast(0),
+            enabled = editable && !saving,
+        )
+        Text(stringResource(R.string.sector_hint), style = MaterialTheme.typography.bodySmall)
+        if (ui.sectorDraft != null && editable) {
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                Button(onClick = actions.saveSector, enabled = !saving) { Text(stringResource(R.string.save)) }
+                TextButton(onClick = actions.discardSector, enabled = !saving) { Text(stringResource(R.string.discard)) }
+            }
+        }
+        SettingStatus(status)
+    }
+    val color = state.ringColor
+    if (caps.ringColor && color != null) InfoCard {
+        val status = ui.save[Setting.RING_COLOR]
+        val saving = status is SaveStatus.Saving
+        Text(stringResource(R.string.color_title), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.color_hint), style = MaterialTheme.typography.bodySmall)
+        RING_COLORS.chunked(5).forEach { row ->
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                row.forEach { rgb ->
+                    Box(
+                        Modifier
+                            .size(36.dp)
+                            .clip(CircleShape)
+                            .background(Color(0xFF000000.toInt() or rgb))
+                            .border(if (rgb == color) 4.dp else 1.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
+                            .clickable(enabled = editable && !saving && rgb != color) { actions.setRingColor(rgb) },
+                    )
+                }
+            }
+        }
+        SettingStatus(status)
+    }
+}
+
+/** A setting on a passive brush waits for the next short connection; say so while it does. */
+@Composable
+private fun SettingStatus(status: SaveStatus?) {
+    when (status) {
+        SaveStatus.Saving -> Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+            CircularProgressIndicator(Modifier.size(20.dp))
+            Text(stringResource(R.string.setting_waiting), style = MaterialTheme.typography.bodySmall)
+        }
+        is SaveStatus.Done -> SaveResult(status.result)
+        null -> {}
     }
 }
 

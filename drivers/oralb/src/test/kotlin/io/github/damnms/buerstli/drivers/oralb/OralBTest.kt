@@ -10,6 +10,8 @@ import io.github.damnms.buerstli.domain.CommandResult
 import io.github.damnms.buerstli.domain.ModeName
 import io.github.damnms.buerstli.domain.NoLink
 import io.github.damnms.buerstli.domain.SupportLevel
+import kotlinx.coroutines.async
+import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
@@ -136,12 +138,14 @@ class OralBTest {
     // --- driver and session ---
 
     @Test
-    fun `recognizes Oral-B by its manufacturer data, is passive, experimental and read-only`() {
+    fun `recognizes Oral-B by its manufacturer data, is passive, experimental and changes settings`() {
         assertTrue(OralBPassiveDriver.recognizes(ad("02-01-08-02-20-00-00-01-01-00-04")))
         assertFalse(OralBPassiveDriver.recognizes(Advertisement("Oral-B Toothbrush")))
         assertTrue(OralBPassiveDriver.passive)
         assertEquals(SupportLevel.EXPERIMENTAL, OralBPassiveDriver.supportLevel)
         assertTrue(OralBPassiveDriver.capabilities.modes.isEmpty())
+        assertTrue(OralBPassiveDriver.changesBrush)
+        assertTrue(OralBPassiveDriver.capabilities.switches.isEmpty())
     }
 
     @Test
@@ -214,8 +218,9 @@ class OralBTest {
         } catch (_: IOException) {
         }
 
-        // The history failed at its first write; the brush head was tried once anyway.
-        assertEquals(listOf(OralBCodec.BATTERY, OralBCodec.BRUSH_HEAD), link.reads)
+        // The history failed at its first write (the access key already), so it never read a session.
+        assertTrue(OralBCodec.BATTERY in link.reads)
+        assertFalse(OralBCodec.SESSION_DATA in link.reads)
         assertEquals(75, session.state.value.batteryPercent)
         assertTrue(session.wantsPoll) // the history is still missing
         session.onAdvertisement(ad(brushing)) // advertisements don't wipe the battery
@@ -463,5 +468,181 @@ class OralBTest {
         session.poll(link)
         assertEquals(BrushHeadLeft(days = 86, brushingSeconds = 20207), session.state.value.brushHeadLeft)
         assertFalse(link.subscribed)
+    }
+
+    // --- settings (official app 10.9.2, see docs/ORAL-B.md#settings--app-1092) ---
+
+    @Test
+    fun `clock and time zone as the app writes them`() {
+        assertEquals("70-94-7D-32", OralBCodec.clock(Instant.parse("2026-11-04T07:00:00Z")).joinToString("-") { "%02X".format(it) })
+        assertEquals(4, OralBCodec.timeZone(60)[0].toInt())
+        assertEquals(8, OralBCodec.timeZone(120)[0].toInt())
+        assertEquals(-22, OralBCodec.timeZone(-330)[0].toInt()) // -5:30
+        assertEquals(0, OralBCodec.timeZone(0)[0].toInt())
+    }
+
+    @Test
+    fun `mode cycle, sector timer, ring colour and brush head in their byte forms`() {
+        assertEquals(
+            listOf(ModeName.DAILY_CLEAN, ModeName.SENSITIVE, ModeName.WHITEN, ModeName.GUM_CARE, ModeName.INTENSE),
+            OralBCodec.modeCycle(8, hex("00-01-03-02-04-07-07-07")), // the real iO6
+        )
+        assertEquals("00-03-07-07-07-07-07-07", OralBCodec.encodeModeCycle(8, listOf(ModeName.DAILY_CLEAN, ModeName.WHITEN))!!.joinToString("-") { "%02X".format(it) })
+        assertEquals("01-04-00-00-00-00-00-00", OralBCodec.encodeModeCycle(5, listOf(ModeName.DAILY_CLEAN, ModeName.WHITEN))!!.joinToString("-") { "%02X".format(it) })
+        assertNull(OralBCodec.encodeModeCycle(8, emptyList()))
+        assertNull(OralBCodec.encodeModeCycle(8, listOf(ModeName.WHITEN, ModeName.WHITEN)))
+        assertNull(OralBCodec.encodeModeCycle(8, listOf(ModeName.PRO_CLEAN))) // no number in the iO table
+
+        assertEquals(listOf(30, 30, 30, 30), OralBCodec.sectorTimer(hex("1E-1E-1E-1E-FF-FF-FF-FF")))
+        assertNull(OralBCodec.sectorTimer(ByteArray(16))) // the other form
+        assertEquals("2D-2D-2D-2D-FF-FF-FF-FF", OralBCodec.encodeSectorTimer(45, 4).joinToString("-") { "%02X".format(it) })
+
+        assertEquals(0xFF6400, OralBCodec.ringColor(hex("FF-64-00-00"))) // the real iO6
+        assertEquals("12-34-56-00", OralBCodec.encodeRingColor(0x123456).joinToString("-") { "%02X".format(it) })
+
+        assertEquals("00-5A-00-60-54-00-00-00-00", OralBCodec.encodeBrushHeadReset(8).joinToString("-") { "%02X".format(it) })
+        assertEquals("00-5A-00-60-54", OralBCodec.encodeBrushHeadReset(5).joinToString("-") { "%02X".format(it) })
+        assertEquals(listOf("29", "37-29"), listOf(8, 5).map { OralBCodec.announce(it, OralBCodec.Setting.MODE_CYCLE).joinToString("-") { b -> "%02X".format(b) } })
+    }
+
+    /**
+     * An iO6 as the real one answered (issue #15): locked until the access key, takes every setting
+     * it is sent unless [ignores], and records everything written to FF21.
+     */
+    private class FakeIO6(val ignores: Boolean = false) : BrushLink {
+        val values = mutableMapOf(
+            OralBCodec.BATTERY to OralBTest().hex("39-FD-02-67-0E-E3-FF-0F-3C-12-23-0B-00-6E-8C-10-00-02"),
+            OralBCodec.SESSION_DATA to ByteArray(23),
+            OralBCodec.CLOCK to OralBTest().hex("9A-B6-C7-00"),
+            OralBCodec.MODE_CYCLE to OralBTest().hex("00-01-03-02-04-07-07-07"),
+            OralBCodec.SECTOR_TIMER to OralBTest().hex("1E-1E-1E-1E-FF-FF-FF-FF"),
+            OralBCodec.RING_COLOR to OralBTest().hex("FF-64-00-00"),
+            OralBCodec.BRUSH_HEAD to OralBTest().hex("00-56-00-EF-4E-00-00-00-00"),
+        )
+        var unlocked = false
+        val commands = mutableListOf<String>()
+        val written = mutableListOf<Pair<UUID, String>>()
+        override suspend fun read(characteristic: UUID): ByteArray = values[characteristic] ?: throw IOException("not found")
+        override suspend fun write(characteristic: UUID, data: ByteArray) {
+            val bytes = data.joinToString("-") { "%02X".format(it) }
+            if (characteristic == OralBCodec.ACCESS_CONTROL) {
+                unlocked = bytes == "4D-47-53"
+                return
+            }
+            if (!unlocked) throw IOException("GATT status 8")
+            written += characteristic to bytes
+            if (characteristic == OralBCodec.CONFIGURE) commands += bytes else if (!ignores) values[characteristic] = data
+        }
+        override suspend fun enableNotifications(characteristic: UUID) {}
+    }
+
+    private fun io6() = OralBPassiveDriver.open(NoLink).apply { onAdvertisement(ad(standby)) }
+
+    @Test
+    fun `the short connection reads the settings and sets the clock`() = runTest {
+        val session = io6()
+        val link = FakeIO6()
+        session.poll(link)
+        val s = session.state.value
+        assertEquals(listOf(ModeName.DAILY_CLEAN, ModeName.SENSITIVE, ModeName.WHITEN, ModeName.GUM_CARE, ModeName.INTENSE), s.modeCycle)
+        assertEquals(30, s.sectorSeconds)
+        assertEquals(0xFF6400, s.ringColor)
+        assertEquals(BrushHeadLeft(86, 20207), s.brushHeadLeft)
+        assertEquals("26", link.commands.first()) // the clock is announced before anything else
+        assertEquals(listOf(OralBCodec.CLOCK, OralBCodec.TIME_ZONE), link.written.drop(1).take(2).map { it.first })
+        session.onAdvertisement(ad(brushing)) // advertisements don't wipe them
+        assertEquals(30, session.state.value.sectorSeconds)
+    }
+
+    @Test
+    fun `a setting waits for the short connection and is confirmed by reading it back`() = runTest {
+        val session = io6()
+        val link = FakeIO6()
+        session.poll(link)
+        assertFalse(session.wantsPoll)
+
+        val result = async { session.execute(BrushCommand.SetModeCycle(listOf(ModeName.DAILY_CLEAN, ModeName.WHITEN))) }
+        runCurrent()
+        assertTrue(session.hasPendingCommands)
+        assertTrue(session.wantsPoll)
+        session.poll(link)
+        assertEquals(CommandResult.Confirmed, result.await())
+        assertEquals(OralBCodec.MODE_CYCLE to "00-03-07-07-07-07-07-07", link.written.last())
+        assertEquals(listOf(ModeName.DAILY_CLEAN, ModeName.WHITEN), session.state.value.modeCycle)
+        // The modes taken out stay choosable.
+        assertTrue(ModeName.GUM_CARE in session.state.value.modeCycleChoices!!)
+        assertFalse(session.hasPendingCommands)
+    }
+
+    @Test
+    fun `sector timer, ring colour and a new brush head, each as the app writes it`() = runTest {
+        val session = io6()
+        val link = FakeIO6()
+        session.poll(link)
+
+        suspend fun run(command: BrushCommand): CommandResult {
+            val r = async { session.execute(command) }
+            runCurrent()
+            session.poll(link)
+            return r.await()
+        }
+        assertEquals(CommandResult.Confirmed, run(BrushCommand.SetSectorSeconds(45)))
+        assertEquals(OralBCodec.SECTOR_TIMER to "2D-2D-2D-2D-FF-FF-FF-FF", link.written.last())
+        assertEquals(45, session.state.value.sectorSeconds)
+
+        assertEquals(CommandResult.Confirmed, run(BrushCommand.SetRingColor(0x00FF00)))
+        assertEquals(listOf("2F", "10-31"), link.commands.takeLast(2))
+        assertEquals(0x00FF00, session.state.value.ringColor)
+
+        assertEquals(CommandResult.Confirmed, run(BrushCommand.ResetBrushHead))
+        assertEquals(OralBCodec.BRUSH_HEAD to "00-5A-00-60-54-00-00-00-00", link.written.last())
+        assertEquals(BrushHeadLeft(90, 21600), session.state.value.brushHeadLeft)
+    }
+
+    @Test
+    fun `a brush that ignores a setting is reported`() = runTest {
+        val session = io6()
+        val link = FakeIO6(ignores = true)
+        session.poll(link)
+        val r = async { session.execute(BrushCommand.SetSectorSeconds(45)) }
+        runCurrent()
+        session.poll(link)
+        assertEquals(CommandResult.NotApplied, r.await())
+        assertEquals(30, session.state.value.sectorSeconds)
+    }
+
+    @Test
+    fun `settings the brush didn't report, or values out of range, are refused before anything is sent`() = runTest {
+        val session = io6() // nothing read yet
+        assertEquals(CommandResult.Unsupported, session.execute(BrushCommand.SetModeCycle(listOf(ModeName.DAILY_CLEAN))))
+        assertEquals(CommandResult.Unsupported, session.execute(BrushCommand.SetSectorSeconds(30)))
+        assertEquals(CommandResult.Unsupported, session.execute(BrushCommand.SetRingColor(0)))
+        assertEquals(CommandResult.Unsupported, session.execute(BrushCommand.ResetBrushHead))
+        session.poll(FakeIO6())
+        assertTrue(session.execute(BrushCommand.SetSectorSeconds(5)) is CommandResult.Invalid)
+        assertTrue(session.execute(BrushCommand.SetSectorSeconds(33)) is CommandResult.Invalid)
+        assertEquals(CommandResult.Unsupported, session.execute(BrushCommand.SetModeCycle(emptyList())))
+        assertEquals(CommandResult.Unsupported, session.execute(BrushCommand.SetSwitch(io.github.damnms.buerstli.domain.Switch.FLIGHT_MODE, true)))
+        assertFalse(session.hasPendingCommands)
+    }
+
+    @Test
+    fun `nothing but the known commands ever goes to FF21`() = runTest {
+        val session = io6()
+        val link = FakeIO6()
+        session.poll(link)
+        listOf(
+            BrushCommand.SetModeCycle(listOf(ModeName.SENSITIVE)),
+            BrushCommand.SetSectorSeconds(20),
+            BrushCommand.SetRingColor(0xFFFFFF),
+            BrushCommand.ResetBrushHead,
+        ).forEach { c ->
+            val r = async { session.execute(c) }
+            runCurrent()
+            session.poll(link)
+            r.await()
+        }
+        val allowed = setOf("26", "29", "2A", "2F", "31", "10-31")
+        link.commands.forEach { assertTrue("unexpected $it", it in allowed || Regex("02-[0-1][0-9A-F]").matches(it)) }
     }
 }

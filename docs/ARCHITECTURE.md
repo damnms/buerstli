@@ -103,5 +103,11 @@ an owner's reports confirmed the reading. Guarded by sending only those commands
 the app refuses (high frequency during deep clean) and by reading back (ADR-2); see
 [LAIFEN.md](LAIFEN.md#wave-pro-writing).
 
+Third exception, decided by the maintainer: the experimental Oral-B driver sets the clock and
+changes the modes on the button, the area timer, the ring colour and the brush head reminder,
+exactly as the official app writes them, after an iO6 owner's reports confirmed the reading.
+Guarded by a codec that builds only these commands (never the resets or debug commands) and by
+reading every value back (ADR-2); see [ORAL-B.md](ORAL-B.md#writing).
+
 For everything else, Bürstli recognizes the brush and lets its owner record a report in the app –
 also from an experimental driver, when something looks wrong.

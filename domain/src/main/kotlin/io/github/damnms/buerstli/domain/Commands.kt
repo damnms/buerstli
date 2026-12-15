@@ -8,6 +8,18 @@ sealed interface BrushCommand {
 
     /** Make this mode the one the brush uses. */
     data class ActivateMode(val modeIndex: Int) : BrushCommand
+
+    /** The modes the brush's button steps through, in this order (e.g. Oral-B). */
+    data class SetModeCycle(val modes: List<ModeName>) : BrushCommand
+
+    /** Seconds per mouth area before the brush signals to move on (e.g. Oral-B's quadrant timer). */
+    data class SetSectorSeconds(val seconds: Int) : BrushCommand
+
+    /** Colour of the brush's light ring, as 0xRRGGBB. */
+    data class SetRingColor(val rgb: Int) : BrushCommand
+
+    /** A new brush head is on: start the brush head reminder from the beginning. */
+    data object ResetBrushHead : BrushCommand
 }
 
 sealed interface CommandResult {

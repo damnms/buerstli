@@ -125,7 +125,7 @@
     <string name="pressure_high">zu hoch!</string>
     <string name="info_sector">Bereich</string>
     <string name="sector_of">%1$d von %2$d</string>
-    <string name="passive_note">Bürstli hört meist nur mit, was diese Bürste sendet. Nur für Akkustand, Verlauf und Bürstenkopf-Erinnerung, die sie nicht sendet, verbindet sich Bürstli kurz, solange die Bürste ruht.</string>
+    <string name="passive_note">Bürstli hört meist nur mit, was diese Bürste sendet. Nur für Akkustand, Verlauf, Bürstenkopf-Erinnerung und die Einstellungen unten, die sie nicht sendet, verbindet sich Bürstli kurz, solange die Bürste ruht.</string>
     <string name="passive_only_note">Bürstli hört nur mit, was diese Bürste sendet. Es verbindet sich nie mit ihr.</string>
     <string name="switch_deep_clean">Tiefenreinigung</string>
     <string name="switch_anti_splash">Spritzschutz</string>
@@ -143,6 +143,17 @@
     <string name="switch_pressure_warning_hint">Warnt, wenn du zu fest drückst. Bürstli schaltet sie nur ein und aus; wie streng sie ist, bleibt wie eingestellt.</string>
     <string name="blocked_by">Erst „%1$s“ ausschalten. Darauf besteht auch die offizielle App.</string>
     <string name="switch_readonly_hint">Nur Anzeige – das ändert Bürstli noch nicht.</string>
+    <string name="head_title">Bürstenkopf</string>
+    <string name="head_hint">Neuer Kopf drauf? Sag es der Bürste, und ihre Erinnerung beginnt von vorn: 90 Tage, wie bei der offiziellen App.</string>
+    <string name="head_reset">Neuer Kopf ist drauf</string>
+    <string name="cycle_title">Modi auf der Taste</string>
+    <string name="cycle_hint">Die Modi, durch die die Taste schaltet, in dieser Reihenfolge. Was du nie brauchst, abwählen; Anwählen hängt einen Modus hinten an.</string>
+    <string name="sector_title">Bereichs-Timer</string>
+    <string name="sector_value">%1$d s pro Bereich</string>
+    <string name="sector_hint">Nach dieser Zeit meldet sich die Bürste: nächster Bereich im Mund. Alle Bereiche zusammen sind deine Putzzeit.</string>
+    <string name="color_title">Ringfarbe</string>
+    <string name="color_hint">Die Farbe des Leuchtrings. Rein kosmetisch, extrem wichtig.</string>
+    <string name="setting_waiting">Warte auf eine kurze Verbindung – Bürste wach lassen, aber nicht putzen.</string>
     <string name="picker_open">Meine Bürste wird nicht unterstützt</string>
     <string name="picker_title">Welche ist deine Bürste?</string>
     <string name="picker_hint">Schalte die Bürste ein und halte sie nah ans Handy – sie steht dann meist ganz oben. Die Liste zeigt Bluetooth-Geräte in der Nähe; sie bleibt auf diesem Handy, und nur das Gerät, das du antippst, kommt in einen Bericht.</string>

@@ -106,6 +106,13 @@ interface BrushSession {
      */
     val wantsPoll: Boolean get() = false
 
+    /**
+     * Passive sessions only: a command waits for the next short connection ([execute] is
+     * suspended until [poll] ran it). The adapter then connects as soon as it can, without the
+     * usual limit on tries.
+     */
+    val hasPendingCommands: Boolean get() = false
+
     /** Reads what [wantsPoll] asked for over a short connection. Throws IOException on failure. */
     suspend fun poll(link: BrushLink) {}
 

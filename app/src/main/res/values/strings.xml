@@ -126,7 +126,7 @@
     <string name="pressure_high">too high!</string>
     <string name="info_sector">Area</string>
     <string name="sector_of">%1$d of %2$d</string>
-    <string name="passive_note">Bürstli mostly listens to what this brush broadcasts. Only for battery, history and the brush head reminder, which it doesn\'t broadcast, Bürstli connects for a moment while the brush is idle.</string>
+    <string name="passive_note">Bürstli mostly listens to what this brush broadcasts. Only for battery, history, the brush head reminder and the settings below, which it doesn\'t broadcast, Bürstli connects for a moment while the brush is idle.</string>
     <string name="passive_only_note">Bürstli only listens to what this brush broadcasts. It never connects to it.</string>
     <string name="switch_deep_clean">Deep clean</string>
     <string name="switch_anti_splash">Anti-splash</string>
@@ -144,6 +144,17 @@
     <string name="switch_pressure_warning_hint">Warns when you press too hard. Bürstli only switches it on and off; the strictness stays as set.</string>
     <string name="blocked_by">Turn off “%1$s” first. The official app insists on that too.</string>
     <string name="switch_readonly_hint">Shown only – Bürstli doesn\'t change this yet.</string>
+    <string name="head_title">Brush head</string>
+    <string name="head_hint">New head on? Tell the brush, and its reminder starts over: 90 days, like the official app does it.</string>
+    <string name="head_reset">New head is on</string>
+    <string name="cycle_title">Modes on the button</string>
+    <string name="cycle_hint">The modes the button steps through, in this order. Untick what you never use; ticking adds a mode at the end.</string>
+    <string name="sector_title">Area timer</string>
+    <string name="sector_value">%1$d s per area</string>
+    <string name="sector_hint">After this time the brush signals: next area of your mouth. All areas together are your brushing time.</string>
+    <string name="color_title">Ring colour</string>
+    <string name="color_hint">The colour of the light ring. Purely cosmetic, extremely important.</string>
+    <string name="setting_waiting">Waiting for a short connection – keep the brush awake, but don\'t brush.</string>
     <string name="picker_open">My brush isn\'t supported</string>
     <string name="picker_title">Which one is your brush?</string>
     <string name="picker_hint">Switch your brush on and hold it close to the phone – it is usually at the top. The list shows Bluetooth devices nearby; it stays on this phone and only the one you pick goes into a report.</string>

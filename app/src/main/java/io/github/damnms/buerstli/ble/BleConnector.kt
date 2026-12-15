@@ -265,16 +265,26 @@ class BleConnector(
      * connected, so the silence timer pauses too. A few tries per listening, then it's left alone.
      */
     private fun maybePoll(l: Listening) {
-        if (polling != null || !l.session.wantsPoll || pollAttempts >= MAX_POLL_ATTEMPTS) return
+        if (polling != null || !l.session.wantsPoll) return
+        // Someone waits for a setting: connect at the next chance, only not in a tight loop.
+        val urgent = l.session.hasPendingCommands
         val now = SystemClock.elapsedRealtime()
-        if (pollAttempts > 0 && now - lastPollAt < POLL_RETRY_MS) return
-        pollAttempts++
+        if (urgent) {
+            if (now - lastPollAt < URGENT_POLL_GAP_MS) return
+        } else {
+            if (pollAttempts >= MAX_POLL_ATTEMPTS) return
+            if (pollAttempts > 0 && now - lastPollAt < POLL_RETRY_MS) return
+            pollAttempts++
+        }
         lastPollAt = now
         polling = scope.launch {
             val me = coroutineContext[Job]
             stopPassiveScan()
             silence?.cancel()
-            diag.log("short connection ($pollAttempts/$MAX_POLL_ATTEMPTS) to read what the brush doesn't broadcast")
+            diag.log(
+                if (urgent) "short connection to change a setting"
+                else "short connection ($pollAttempts/$MAX_POLL_ATTEMPTS) to read what the brush doesn't broadcast",
+            )
             try {
                 withTimeout(POLL_TIMEOUT_MS) { shortConnection(l.device, l.session) { link -> l.session.poll(link) } }
                 diag.log("short connection done")
@@ -528,6 +538,7 @@ class BleConnector(
         const val PASSIVE_SILENCE_MS = 30_000L
         const val MAX_POLL_ATTEMPTS = 2
         const val POLL_RETRY_MS = 60_000L
+        const val URGENT_POLL_GAP_MS = 5_000L
         const val POLL_TIMEOUT_MS = 35_000L // battery, up to 30 history entries, brush head reminder
     }
 }

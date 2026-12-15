@@ -30,8 +30,8 @@ object OralBCodec {
 
     /**
      * The brush's command characteristic. It also takes commands that change or reset the brush,
-     * so Bürstli writes exactly one thing to it: [selectSession]. The only other write anywhere is
-     * [accessKey] to [ACCESS_CONTROL].
+     * so Bürstli writes only what the codec builds here: [selectSession], [announce] for the
+     * settings below and [RING_COLOR_ON]. Never the resets, the debug commands or anything else.
      */
     val CONFIGURE: UUID = uuid("ff21")
 
@@ -65,6 +65,92 @@ object OralBCodec {
         val on = if (protocol >= 7) state != 0xFF && state != 0xFE else state == 0 || state == 1
         if (!on) return null
         return BrushHeadLeft(days = u[1] or (u[2] shl 8), brushingSeconds = u[3] or (u[4] shl 8))
+    }
+
+    // --- settings: what the official app 10.9.2 writes, see docs/ORAL-B.md#settings--app-1092 ---
+
+    val CLOCK: UUID = uuid("ff22")
+    val TIME_ZONE: UUID = uuid("ff23")
+    val MODE_CYCLE: UUID = uuid("ff25")
+    val SECTOR_TIMER: UUID = uuid("ff26")
+    val RING_COLOR: UUID = uuid("ff2b")
+
+    /** Codes that announce on [CONFIGURE] which setting is written next. */
+    enum class Setting(val code: Int) { CLOCK(0x26), MODE_CYCLE(0x29), SECTOR_TIMER(0x2A), RING_COLOR(0x2F), BRUSH_HEAD(0x31) }
+
+    /** The announcement: the code alone from protocol 6, `37` + code before (official app). */
+    fun announce(protocol: Int, setting: Setting): ByteArray =
+        if (protocol >= IO_MODES_PROTOCOL) byteArrayOf(setting.code.toByte()) else byteArrayOf(0x37, setting.code.toByte())
+
+    /** Control command "own ring colour on", sent after the colour like the official app. */
+    val RING_COLOR_ON: ByteArray get() = byteArrayOf(0x10, 0x31)
+
+    /** [CLOCK]: seconds since 2000-01-01 UTC, 4 bytes little-endian. */
+    fun clock(now: Instant): ByteArray {
+        val s = now.epochSecond - CLOCK_START.epochSecond
+        return byteArrayOf(s.toByte(), (s shr 8).toByte(), (s shr 16).toByte(), (s shr 24).toByte())
+    }
+
+    /** [TIME_ZONE]: offset from UTC in quarter hours, one signed byte. */
+    fun timeZone(offsetMinutes: Int): ByteArray =
+        byteArrayOf(((offsetMinutes / 60) * 4 + (offsetMinutes % 60) / 15).toByte())
+
+    /** Modes in [MODE_CYCLE]; the rest of its 8 bytes is "off". */
+    private fun modeTable(protocol: Int) = if (protocol >= IO_MODES_PROTOCOL) ioModes else olderModes
+    private fun modeOff(protocol: Int) = if (protocol >= IO_MODES_PROTOCOL) 7 else 0
+    const val MODE_SLOTS = 8
+
+    /** The modes the button steps through, in order. Null if it isn't the 8-byte list. */
+    fun modeCycle(protocol: Int, value: ByteArray): List<ModeName>? {
+        if (value.size != MODE_SLOTS) return null
+        val table = modeTable(protocol)
+        val modes = value.map { it.toInt() and 0xFF }.takeWhile { it != modeOff(protocol) }.map { table[it] ?: return null }
+        return modes.takeIf { it.isNotEmpty() }
+    }
+
+    /** Null if a mode has no number in this protocol or the list doesn't fit. */
+    fun encodeModeCycle(protocol: Int, modes: List<ModeName>): ByteArray? {
+        if (modes.isEmpty() || modes.size > MODE_SLOTS || modes.toSet().size != modes.size) return null
+        val numbers = modeTable(protocol).entries.associate { (k, v) -> v to k }
+        val bytes = ByteArray(MODE_SLOTS) { modeOff(protocol).toByte() }
+        modes.forEachIndexed { i, m -> bytes[i] = (numbers[m] ?: return null).toByte() }
+        return bytes
+    }
+
+    /**
+     * [SECTOR_TIMER] in its 8-byte form (the iO6 has it): seconds per mouth area, unused `FF`.
+     * Returns the seconds of each area; null for any other form (16 bytes on some protocols).
+     */
+    fun sectorTimer(value: ByteArray): List<Int>? {
+        if (value.size != MODE_SLOTS) return null
+        return value.map { it.toInt() and 0xFF }.takeWhile { it != 0xFF }.takeIf { it.isNotEmpty() && 0 !in it }
+    }
+
+    fun encodeSectorTimer(seconds: Int, areas: Int): ByteArray {
+        require(seconds in 1..0xFE && areas in 1..MODE_SLOTS) { "$areas x $seconds s" }
+        return ByteArray(MODE_SLOTS) { if (it < areas) seconds.toByte() else 0xFF.toByte() }
+    }
+
+    /** [RING_COLOR]: red, green, blue, an identifier the app leaves at 0. */
+    fun ringColor(value: ByteArray): Int? {
+        if (value.size != 4) return null
+        return ((value[0].toInt() and 0xFF) shl 16) or ((value[1].toInt() and 0xFF) shl 8) or (value[2].toInt() and 0xFF)
+    }
+
+    fun encodeRingColor(rgb: Int): ByteArray {
+        require(rgb in 0..0xFFFFFF) { "colour $rgb" }
+        return byteArrayOf((rgb shr 16).toByte(), (rgb shr 8).toByte(), rgb.toByte(), 0)
+    }
+
+    /** What the app writes for a new brush head: on, 90 days, 21,600 s (two 2-minute sessions a day). */
+    const val BRUSH_HEAD_DAYS = 90
+    const val BRUSH_HEAD_SECONDS = 21_600
+
+    fun encodeBrushHeadReset(protocol: Int): ByteArray {
+        val d = BRUSH_HEAD_DAYS
+        val s = BRUSH_HEAD_SECONDS
+        val base = byteArrayOf(0x00, d.toByte(), (d shr 8).toByte(), s.toByte(), (s shr 8).toByte())
+        return if (protocol >= 7) base + ByteArray(4) else base
     }
 
     /** How many sessions newer brushes keep (official app); Bürstli reads no further back. */
