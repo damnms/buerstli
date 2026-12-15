@@ -649,7 +649,14 @@ private fun InfoReadings(state: BrushState, showTargetDuration: Boolean) {
         rows.forEach { (label, value) ->
             Row(horizontalArrangement = Arrangement.SpaceBetween, modifier = Modifier.fillMaxWidth()) {
                 Text(stringResource(label), style = MaterialTheme.typography.bodyMedium)
-                Text(value, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold)
+                // A long value wraps on its own side instead of squeezing against the label.
+                Text(
+                    value,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Bold,
+                    textAlign = TextAlign.End,
+                    modifier = Modifier.weight(1f, fill = false).padding(start = 16.dp),
+                )
             }
         }
     }

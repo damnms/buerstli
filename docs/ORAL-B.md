@@ -10,7 +10,8 @@ Two sources, and every value below says which one it comes from:
 - **oralb-ble** – [Bluetooth-Devices/oralb-ble](https://github.com/Bluetooth-Devices/oralb-ble)
   (MIT), the library behind Home Assistant's Oral-B integration. Verified on many real brushes;
   its test suite provides the real advertisements in our tests.
-- **app** – the official Oral-B app (Android, version 10.8.1; the access key from 10.9.2), studied to understand the protocol.
+- **app** – the official Oral-B app (Android, version 10.8.1; the access key and the
+  [settings](#settings--app-1092) from 10.9.2), studied to understand the protocol.
   Sound because it is what the vendor's own app does, but **not seen on a real brush yet**. Where
   it disagrees with oralb-ble, the app wins (ADR-6), and the table says so.
 
@@ -54,7 +55,10 @@ Manufacturer data, company id `0x00DC` (Procter & Gamble). Byte positions after 
 | 117–119 | Genius X D706 | oralb-ble only |
 | 165 / 166 | iO ("HCB Galaxy iO5" / "HCB ePlatform") | app |
 
-The app also knows 63, 127 and 255 as "experimental" prototypes; Bürstli ignores them.
+The app also knows 63, 127 and 255 as "experimental" prototypes; Bürstli ignores them. Its own
+names for the iO ids (10.9.2): 48 `SONOS_X_MODE`, 49 `SONOS`, 50 `SONOS_BIG_TI`, 52 `SONOS_G4`,
+53 `SONOS_G5`, 54 `SONOS_EPLATFORM` (the iO6 seen in #15), 165 `HCB_G5`, 166 `HCB_EPLATFORM`.
+"Galaxy" are 52, 53 and 165; "ePlatform" 54 and 166.
 
 ### iO series (byte 9, protocol 8 and later) – app
 
@@ -182,6 +186,9 @@ in [#15](https://github.com/damnms/buerstli/issues/15):
 - The short connection works; reading `FF05` too (byte 0 & `0x7F` = level, e.g. `0x39` = 57 %).
   Writing `02 00` to `FF21` failed with GATT status 8 → [access control](#access-control). The
   brush ends an idle connection itself after about 30 s.
+- **With the access key (Bürstli 0.19.1) the history and the brush head reminder work**, also
+  after a firmware update by the official app. Sessions from before the app set the clock show no
+  date, later ones do.
 - `FF2B`, `FF2D` and `FF2E` didn't show in the first report, but in all later ones. The brush's
   clock was never set (it had only met Bürstli).
 - The brush names its characteristics itself (user descriptions, nRF Connect): `FF21` "Command
@@ -191,11 +198,13 @@ in [#15](https://github.com/damnms/buerstli/issues/15):
 
 ## To check on a real brush
 
-- With the access key: does the history come, with the same sessions as the official app? Are the
-  session times right once the clock is set? Bürstli takes the brush's clock as UTC, since the app
+- Does the history match the official app's (sessions, times, modes)? Are the session times
+  right once the clock is set?
+- "Too much pressure": the iO6 showed 1 s on nearly every session (bytes 10–11, tenths of a
+  second, rounded). Does the official app show the same? Bürstli takes the brush's clock as UTC, since the app
   sets it from UTC and writes the time zone separately (`FF23`).
 - Mode 7 on older brushes: Pro Clean (the app) or Turbo (oralb-ble)?
-- Which products are model ids 165 and 166?
+- Which products are model ids 165 and 166 (the app only says `HCB_G5` / `HCB_EPLATFORM`)?
 - Brush head reminder in state `FE` ("interval"): what do the numbers mean then?
 
 ## Looking things up again
@@ -214,6 +223,15 @@ is in `codes.alchemy.oralb.blesdk` (196 files, readable names):
 - `devices/BluetoothInteractor.java` – what the app reads and writes, in which order (session
   sync, settings).
 - Protocol versions are matched in the order UNKNOWN, V001 … V009 (the `WhenMappings` tables).
+
+**10.9.2 is obfuscated** (most class names are two or three letters), but it needs no full
+decompile: a targeted search of the DEX files with androguard takes seconds. Still readable are
+`Brush` (the feature flags), `BrushModes`, `RefillReminder` and the short UUID strings
+(`"FF25"` …) in the model classes; the others give themselves away by their `toString()`:
+`MyColor` (`FF2B`), `BrushTimer` (`FF24`), `RTC` (`FF22`), `Timezone` (`FF23`), `TongueTime`
+(`FF27`), `QuadrantTimer` (`FF26`), `Configure` and `Control` (`FF21`), `ConfigureDashboard`
+(`FF2C`). The settings screen's view model writes each setting as a list of writes (`FF21`, then
+the value); look for the callers of the GATT write methods.
 
 ## Reference: what else the app does (not used by Bürstli)
 
@@ -245,8 +263,41 @@ statistics · `FF81`–`FF85` firmware update.
   `50 n` first day of the week.
 - **Destructive:** `32 52` resets the settings, `34 52` resets the brush to factory settings,
   `F0 n` are debug commands (among them erasing the session data).
-- Brush commands are `10` + command (e.g. switch mode, enable or disable motion data or the
-  pressure sensor, light effects, motor ramping).
+- Brush commands ("Control") are `10` + command, see [settings](#settings--app-1092).
+
+## Settings – app 10.9.2
+
+What the official app changes on a brush and how, for a later driver. **Nothing here was tried on
+a real brush**; under ADR-6 it waits for an owner. Every setting is the announcement on `FF21`
+(above) immediately followed by the value on its own characteristic, as one list of writes; the
+access key comes first on protocol 7 to 9.
+
+| Setting | Announce | Value | Notes |
+|---|---|---|---|
+| Clock and time zone | `26` | `FF22`: seconds since 2000-01-01 UTC, 4 bytes LE · `FF23`: UTC offset in quarter hours, 1 byte (hours × 4 + minutes / 15) | written together, from the phone's clock |
+| Modes the button cycles through | `29` | `FF25`: 8 bytes, mode numbers in order, the rest "off" (`07` from protocol 6, `00` before) | the iO6 had `00 01 03 02 04 07 07 07` |
+| Sector ("quadrant") timer | `2A` | `FF26`: seconds per sector – 8 bytes, one per sector, unused `FF` (iO6: `1E 1E 1E 1E FF FF FF FF`); some protocols use 16 bytes, two per sector | "custom": the app splits a total time evenly over *n* sectors and spreads the rest; "off" writes the empty pattern (`00 FF …` in the 8-byte form – likely, not traced to the end) |
+| Brushing timer signals | `28` | `FF24`: 1 byte – the app always sets bits 1 and 3; bits 0 and 2 are its two switches (fields "vibrate all signals" / "flashing all signals", which bit is which not traced) | after a reset `0F`. The iO6 has no `FF24` |
+| Light ring colour | `2F` | `FF2B`: red, green, blue, identifier; then Control `10 31` | own colour off: `10 30`, on: `10 31`. Only where `Brush.hasSmartRing()`: all iO ids above and Genius D701/D706, Smart D700. The iO6 had `FF 64 00 00` |
+| Brush head reminder | `31` | `FF2D`: state, days (2 bytes LE), brushing seconds (2 bytes LE), from protocol 7 four more `00` | new head / new interval: state `00`, *n* days, *n* × 240 s (two 2-minute sessions a day); the app's default is 90 days, 21,600 s. Off: state `FF` |
+| Flight mode | `47` | – | |
+| Smart guide | `33 50` off / `33 51` on | – | only protocol 3 can choose (`canAdjustSmartGuide`), 1–2 always use it |
+| First day of the week | `50 n` | – | |
+
+**Control** (`FF21`, no announcement): `10 mm` switches to mode *mm* now (the mode numbers of
+protocol 1–5) · `10 29` resets the memory timer · `10 20` stops the timer signal · `10 30`/`10 31`
+own ring colour off/on · `10 40`/`10 41` motion data off/on, `10 42` high resolution · `10 50`
+pressure sensor off · `10 60`/`10 61` rainbow light off/on, `10 62` show it · `10 70`/`10 71`
+light while charging off/on · `10 83` connection light · `10 21`/`10 22` short/long stutter,
+`10 23`/`10 24` short/long light signal · `10 0E`/`10 0F` mode switching on/off · `10 90`/`10 91`
+eco settings off/on · `2E n` motor ramping (`00` none, `01` soft start, `02` at low charge, `03`
+both) · `2B n` tongue time · `2C n` pressure settings. The app itself uses own colour, rainbow
+light, light while charging, motion data, memory timer reset and stop timer signal.
+
+**After brushing** the display shows the screens listed in `FF2E` (read only in the app): `01`
+smiley, `02` pressure, `03` pressure high/low, `04` pressure in full, `05` battery, `06` brush
+head, `07` "enable via app", `08`–`0A` session tracker (week, day, week bars), `FF` none. The iO6
+shows smiley, pressure, battery and brush head (`01 02 05 06`).
 
 ## Legal
 
