@@ -1,0 +1,2 @@
+Added:
+- Oral-B: change the modes on the button, the area timer, the ring colour and "new brush head", as the official app does, each read back from the brush; Bürstli also sets the brush's clock. Experimental, waiting for a test.

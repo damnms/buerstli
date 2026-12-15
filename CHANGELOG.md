@@ -6,6 +6,8 @@ All notable changes to Bürstli are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-15
+
 ### Added
 - Oral-B: change the modes on the button, the area timer, the ring colour and "new brush head",
   as the official app does, each read back from the brush; Bürstli also sets the brush's clock.

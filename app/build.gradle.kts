@@ -17,8 +17,8 @@ android {
         applicationId = "io.github.damnms.buerstli"
         minSdk = 26
         targetSdk = 37
-        versionCode = 27
-        versionName = "0.19.2"
+        versionCode = 28
+        versionName = "0.20.0"
     }
 
     signingConfigs {
