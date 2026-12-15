@@ -1,0 +1,5 @@
+Fixed:
+- Long values such as "New brush head in 86 days, or after 335 min of brushing" no longer squeeze against their label.
+
+Changed:
+- Oral-B: protocol notes now describe the settings the official app changes (modes, sector timer, ring colour, brush head reminder, clock) – groundwork for changing them in Bürstli.

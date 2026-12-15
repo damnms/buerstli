@@ -6,6 +6,8 @@ All notable changes to Bürstli are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.19.2] - 2026-12-15
+
 ### Fixed
 - Long values such as "New brush head in 86 days, or after 335 min of brushing" no longer squeeze
   against their label.
