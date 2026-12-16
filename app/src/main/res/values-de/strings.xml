@@ -144,7 +144,8 @@
     <string name="blocked_by">Erst „%1$s“ ausschalten. Darauf besteht auch die offizielle App.</string>
     <string name="switch_readonly_hint">Nur Anzeige – das ändert Bürstli noch nicht.</string>
     <string name="head_title">Bürstenkopf</string>
-    <string name="head_hint">Neuer Kopf drauf? Sag es der Bürste, und ihre Erinnerung beginnt von vorn: 90 Tage, wie bei der offiziellen App.</string>
+    <string name="head_hint">Sag der Bürste, was für ein Kopf drauf ist, und ihre Erinnerung zählt von dort: 90 Tage für einen neuen, wie bei der offiziellen App.</string>
+    <string name="head_used">Seit etwa %1$d Tagen in Gebrauch</string>
     <string name="head_reset">Neuer Kopf ist drauf</string>
     <string name="cycle_title">Modi auf der Taste</string>
     <string name="cycle_hint">Die Modi, durch die die Taste schaltet, in dieser Reihenfolge. Was du nie brauchst, abwählen; Anwählen hängt einen Modus hinten an.</string>
@@ -154,6 +155,15 @@
     <string name="color_title">Ringfarbe</string>
     <string name="color_hint">Die Farbe des Leuchtrings. Rein kosmetisch, extrem wichtig.</string>
     <string name="setting_waiting">Warte auf eine kurze Verbindung – Bürste wach lassen, aber nicht putzen.</string>
+    <string name="sector_off">Aus: Die Bürste meldet den nächsten Bereich nicht.</string>
+    <string name="color_default">Zurück zu den Farben der Bürste</string>
+    <string name="lights_title">Licht</string>
+    <string name="lights_hint">Ob diese an sind, sagt die Bürste nicht – die offizielle App weiss es auch nicht, sie merkt sich nur, was sie gesendet hat. Bürstli kann deshalb nur senden.</string>
+    <string name="light_charging">Licht beim Laden</string>
+    <string name="light_rainbow">Regenbogen</string>
+    <string name="light_on">An</string>
+    <string name="light_off">Aus</string>
+    <string name="sent_unconfirmed">Gesendet. Das bestätigt die Bürste nicht – schau sie dir an.</string>
     <string name="picker_open">Meine Bürste wird nicht unterstützt</string>
     <string name="picker_title">Welche ist deine Bürste?</string>
     <string name="picker_hint">Schalte die Bürste ein und halte sie nah ans Handy – sie steht dann meist ganz oben. Die Liste zeigt Bluetooth-Geräte in der Nähe; sie bleibt auf diesem Handy, und nur das Gerät, das du antippst, kommt in einen Bericht.</string>

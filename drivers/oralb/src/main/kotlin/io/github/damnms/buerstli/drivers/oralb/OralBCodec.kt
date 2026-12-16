@@ -4,6 +4,7 @@ import io.github.damnms.buerstli.domain.Activity
 import io.github.damnms.buerstli.domain.BrushHeadLeft
 import io.github.damnms.buerstli.domain.BrushState
 import io.github.damnms.buerstli.domain.BrushingRecord
+import io.github.damnms.buerstli.domain.Light
 import io.github.damnms.buerstli.domain.ModeName
 import java.time.Instant
 import java.util.UUID
@@ -31,7 +32,7 @@ object OralBCodec {
     /**
      * The brush's command characteristic. It also takes commands that change or reset the brush,
      * so Bürstli writes only what the codec builds here: [selectSession], [announce] for the
-     * settings below and [RING_COLOR_ON]. Never the resets, the debug commands or anything else.
+     * settings below, [RING_COLOR_ON] and [light]. Never the resets, the debug commands or anything else.
      */
     val CONFIGURE: UUID = uuid("ff21")
 
@@ -85,6 +86,36 @@ object OralBCodec {
     /** Control command "own ring colour on", sent after the colour like the official app. */
     val RING_COLOR_ON: ByteArray get() = byteArrayOf(0x10, 0x31)
 
+    /**
+     * Control commands for the lights (official app): `10 70`/`10 71` light while charging off/on,
+     * `10 60`/`10 61` rainbow off/on, `10 30`/`10 31` own ring colour off/on. The brush reports
+     * none of them back; the app only remembers what it sent.
+     */
+    fun light(light: Light, on: Boolean): ByteArray {
+        val off = when (light) {
+            Light.CHARGING -> 0x70
+            Light.RAINBOW -> 0x60
+            Light.OWN_RING_COLOR -> 0x30
+        }
+        return byteArrayOf(0x10, (off + if (on) 1 else 0).toByte())
+    }
+
+    /**
+     * The lights the official app switches on this brush, from its advertisement: the light while
+     * charging from protocol 7, the rainbow on protocol 7 and 9 for the iO 4 and 5 (model ids 52,
+     * 53, 165). The own ring colour goes with the ring colour, not with the advertisement.
+     */
+    fun lights(data: ByteArray): Set<Light> {
+        val protocol = protocol(data) ?: return emptySet()
+        val model = data[1].toInt() and 0xFF
+        return buildSet {
+            if (protocol in 7..9) add(Light.CHARGING)
+            if ((protocol == 7 || protocol == 9) && model in GALAXY_MODELS) add(Light.RAINBOW)
+        }
+    }
+
+    private val GALAXY_MODELS = setOf(52, 53, 165)
+
     /** [CLOCK]: seconds since 2000-01-01 UTC, 4 bytes little-endian. */
     fun clock(now: Instant): ByteArray {
         val s = now.epochSecond - CLOCK_START.epochSecond
@@ -123,8 +154,15 @@ object OralBCodec {
      */
     fun sectorTimer(value: ByteArray): List<Int>? {
         if (value.size != MODE_SLOTS) return null
+        if (value.contentEquals(SECTOR_TIMER_OFF)) return emptyList()
         return value.map { it.toInt() and 0xFF }.takeWhile { it != 0xFF }.takeIf { it.isNotEmpty() && 0 !in it }
     }
+
+    /** "Off" as the official app writes it in the 8-byte form (protocol 6 to 9); read back as no areas. */
+    val SECTOR_TIMER_OFF: ByteArray get() = ByteArray(MODE_SLOTS) { if (it == 0) 0.toByte() else 0xFF.toByte() }
+
+    /** Areas when the timer comes back on after "off": the app's preset for this form, 4 × 30 s. */
+    const val SECTOR_AREAS_DEFAULT = 4
 
     fun encodeSectorTimer(seconds: Int, areas: Int): ByteArray {
         require(seconds in 1..0xFE && areas in 1..MODE_SLOTS) { "$areas x $seconds s" }
@@ -143,12 +181,18 @@ object OralBCodec {
     }
 
     /** What the app writes for a new brush head: on, 90 days, 21,600 s (two 2-minute sessions a day). */
+    /** A head lasts 90 days in the official app, and 240 s of brushing a day (two 2-minute sessions). */
     const val BRUSH_HEAD_DAYS = 90
-    const val BRUSH_HEAD_SECONDS = 21_600
+    const val BRUSH_HEAD_SECONDS_PER_DAY = 240
 
-    fun encodeBrushHeadReset(protocol: Int): ByteArray {
-        val d = BRUSH_HEAD_DAYS
-        val s = BRUSH_HEAD_SECONDS
+    /** What the app asks when you tell it about the head: new, or in use for about 14, 30 or 60 days. */
+    val BRUSH_HEAD_AGES = listOf(0, 14, 30, 60)
+
+    /** The reminder for a head used [daysUsed] days: state 00, days left, brushing seconds left. */
+    fun encodeBrushHead(protocol: Int, daysUsed: Int): ByteArray {
+        require(daysUsed in BRUSH_HEAD_AGES) { "$daysUsed days" }
+        val d = BRUSH_HEAD_DAYS - daysUsed
+        val s = d * BRUSH_HEAD_SECONDS_PER_DAY
         val base = byteArrayOf(0x00, d.toByte(), (d shr 8).toByte(), s.toByte(), (s shr 8).toByte())
         return if (protocol >= 7) base + ByteArray(4) else base
     }

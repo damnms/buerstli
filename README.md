@@ -29,7 +29,7 @@ Bluetooth, and that's it — the app doesn't even have the permission to access 
 | | Wave SE, Kids TC51 | 🧪 experimental | battery, brushing time, brushing/idle, settings |
 | [Oclean](docs/OCLEAN.md) | X series (X, X Pro, X Ultra, X Pro Elite, …), Z1 | 🧪 experimental | battery, brushing history, score |
 | | other Oclean models | 🧪 experimental | model, battery |
-| [Oral-B](docs/ORAL-B.md) | iO, Genius, Smart, Pro, Triumph | 🧪 experimental | status, mode, pressure, battery, brushing history; changing modes on the button, area timer, ring colour, new brush head |
+| [Oral-B](docs/ORAL-B.md) | iO, Genius, Smart, Pro, Triumph | 🧪 experimental | status, mode, pressure, battery, brushing history; changing modes on the button, area timer, ring colour, brush head reminder, lights |
 | [Philips Sonicare](docs/SONICARE.md) | DiamondClean, Prestige, ExpertClean, Kids, … | 🧪 experimental ¹ | battery, mode, intensity, brush head; switching mode and intensity |
 | | 7100 (HX742X) | 🔍 recognized | a report – tester wanted |
 | [Xiaomi](docs/XIAOMI.md) | T500, T700, T700i, T501 | 🧪 experimental ² | brushing/off, score of the last session |
@@ -49,7 +49,7 @@ Experimental drivers only read – except Philips Sonicare, where Bürstli also 
 intensity and sets the clock, as the official app does ([details](docs/SONICARE.md#writing)), and
 the Laifen Wave Pro, where it switches settings and sets the brushing time
 ([details](docs/LAIFEN.md#wave-pro-writing)), and Oral-B, where it changes the modes on the
-button, the area timer, the ring colour and the brush head reminder and sets the clock
+button, the area timer, the ring colour, the brush head reminder and the lights and sets the clock
 ([details](docs/ORAL-B.md#writing)).
 🔍 **recognized**: Bürstli knows the brush and records a report for it. ✋ **any other brush**: pick
 it from the list of nearby devices to record a report.
@@ -95,9 +95,9 @@ What a report would settle, per brand:
   Bürstli only asks for the data; it never sends the command the app deletes the history with.
   One report from an X or X Pro answers most of it. [What to check](docs/OCLEAN.md#to-check-on-a-real-brush)
 - **Oral-B:** an iO6 owner confirmed status, mode, pressure, battery, the iO series, the brushing
-  history and the brush head reminder – thanks! New and waiting for a test: changing the modes on
-  the button, the area timer, the ring colour and "new brush head". One report from an older
-  Genius or Smart would settle the rest.
+  history and the brush head reminder, and changed the modes on the button and the ring colour –
+  thanks! New and waiting for a test: area timer on and off, the brush head's age, the lights.
+  One report from an older Genius or Smart would settle the rest.
   [What to check](docs/ORAL-B.md#to-check-on-a-real-brush)
 - **Philips Sonicare 7100 (HX742X):** it speaks a different protocol ("Condor"), [written
   down](docs/SONICARE.md#condor--app) from the official app. A report shows whether it answers the

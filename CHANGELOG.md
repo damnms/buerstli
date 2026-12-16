@@ -6,6 +6,12 @@ All notable changes to Bürstli are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Oral-B: switch the area timer off and on, tell the brush how long its head has been in use,
+  switch the light while charging (and the rainbow on iO4/5), and go back to the brush's own ring
+  colours – all as the official app does. The brush doesn't report its lights, so Bürstli says
+  "sent" for those.
+
 ## [0.20.1] - 2026-12-16
 
 ### Fixed

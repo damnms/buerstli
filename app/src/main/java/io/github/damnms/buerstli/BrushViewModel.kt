@@ -10,6 +10,7 @@ import io.github.damnms.buerstli.capture.CaptureState
 import io.github.damnms.buerstli.domain.BrushCommand
 import io.github.damnms.buerstli.domain.BrushState
 import io.github.damnms.buerstli.domain.CommandResult
+import io.github.damnms.buerstli.domain.Light
 import io.github.damnms.buerstli.domain.ModeName
 import io.github.damnms.buerstli.domain.ParameterKind
 import io.github.damnms.buerstli.domain.Switch
@@ -172,7 +173,15 @@ class BrushViewModel(app: Application) : AndroidViewModel(app) {
 
     fun setRingColor(rgb: Int) = runSetting(Setting.RING_COLOR, BrushCommand.SetRingColor(rgb))
 
-    fun resetBrushHead() = runSetting(Setting.BRUSH_HEAD, BrushCommand.ResetBrushHead)
+    fun setBrushHeadAge(daysUsed: Int) = runSetting(Setting.BRUSH_HEAD, BrushCommand.SetBrushHeadAge(daysUsed))
+
+    /** The area timer off (0) or back on with the app's 30 s per area. */
+    fun setSectorOn(on: Boolean) {
+        _sectorDraft.value = null
+        runSetting(Setting.SECTOR_TIMER, BrushCommand.SetSectorSeconds(if (on) SECTOR_ON_SECONDS else 0))
+    }
+
+    fun setLight(light: Light, on: Boolean) = runSetting(Setting.of(light), BrushCommand.SetLight(light, on))
 
     /** Switches apply at once: a toggle with a separate save button would be silly. */
     fun setSwitch(switch: Switch, on: Boolean) {
@@ -254,4 +263,17 @@ class BrushViewModel(app: Application) : AndroidViewModel(app) {
 }
 
 /** The settings that aren't switches, modes or the brushing time. */
-enum class Setting { MODE_CYCLE, SECTOR_TIMER, RING_COLOR, BRUSH_HEAD }
+enum class Setting {
+    MODE_CYCLE, SECTOR_TIMER, RING_COLOR, BRUSH_HEAD, LIGHT_CHARGING, LIGHT_RAINBOW, LIGHT_OWN_COLOR;
+
+    companion object {
+        fun of(light: Light) = when (light) {
+            Light.CHARGING -> LIGHT_CHARGING
+            Light.RAINBOW -> LIGHT_RAINBOW
+            Light.OWN_RING_COLOR -> LIGHT_OWN_COLOR
+        }
+    }
+}
+
+/** Seconds per area when the area timer comes back on: the official app's preset. */
+private const val SECTOR_ON_SECONDS = 30

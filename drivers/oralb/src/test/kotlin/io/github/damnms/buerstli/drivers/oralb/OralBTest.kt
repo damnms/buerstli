@@ -7,6 +7,7 @@ import io.github.damnms.buerstli.domain.BrushHeadLeft
 import io.github.damnms.buerstli.domain.BrushLink
 import io.github.damnms.buerstli.domain.BrushingRecord
 import io.github.damnms.buerstli.domain.CommandResult
+import io.github.damnms.buerstli.domain.Light
 import io.github.damnms.buerstli.domain.ModeName
 import io.github.damnms.buerstli.domain.NoLink
 import io.github.damnms.buerstli.domain.SupportLevel
@@ -496,13 +497,24 @@ class OralBTest {
 
         assertEquals(listOf(30, 30, 30, 30), OralBCodec.sectorTimer(hex("1E-1E-1E-1E-FF-FF-FF-FF")))
         assertNull(OralBCodec.sectorTimer(ByteArray(16))) // the other form
+        assertEquals(emptyList<Int>(), OralBCodec.sectorTimer(hex("00-FF-FF-FF-FF-FF-FF-FF"))) // off, as the app writes it
+        assertEquals("00-FF-FF-FF-FF-FF-FF-FF", OralBCodec.SECTOR_TIMER_OFF.joinToString("-") { "%02X".format(it) })
         assertEquals("2D-2D-2D-2D-FF-FF-FF-FF", OralBCodec.encodeSectorTimer(45, 4).joinToString("-") { "%02X".format(it) })
 
         assertEquals(0xFF6400, OralBCodec.ringColor(hex("FF-64-00-00"))) // the real iO6
         assertEquals("12-34-56-00", OralBCodec.encodeRingColor(0x123456).joinToString("-") { "%02X".format(it) })
 
-        assertEquals("00-5A-00-60-54-00-00-00-00", OralBCodec.encodeBrushHeadReset(8).joinToString("-") { "%02X".format(it) })
-        assertEquals("00-5A-00-60-54", OralBCodec.encodeBrushHeadReset(5).joinToString("-") { "%02X".format(it) })
+        assertEquals("00-5A-00-60-54-00-00-00-00", OralBCodec.encodeBrushHead(8, 0).joinToString("-") { "%02X".format(it) })
+        assertEquals("00-5A-00-60-54", OralBCodec.encodeBrushHead(5, 0).joinToString("-") { "%02X".format(it) })
+        // In use for 14 days: 76 days and 76 × 240 s left, as the app computes it.
+        assertEquals("00-4C-00-40-47-00-00-00-00", OralBCodec.encodeBrushHead(8, 14).joinToString("-") { "%02X".format(it) })
+        assertEquals("00-1E-00-20-1C-00-00-00-00", OralBCodec.encodeBrushHead(8, 60).joinToString("-") { "%02X".format(it) })
+        assertEquals(
+            listOf("10-70", "10-71", "10-60", "10-61", "10-30", "10-31"),
+            listOf(Light.CHARGING, Light.RAINBOW, Light.OWN_RING_COLOR).flatMap { l ->
+                listOf(false, true).map { OralBCodec.light(l, it).joinToString("-") { b -> "%02X".format(b) } }
+            },
+        )
         assertEquals(listOf("29", "37-29"), listOf(8, 5).map { OralBCodec.announce(it, OralBCodec.Setting.MODE_CYCLE).joinToString("-") { b -> "%02X".format(b) } })
     }
 
@@ -650,9 +662,64 @@ class OralBTest {
         assertEquals(listOf("2F", "10-31"), link.commands.takeLast(2))
         assertEquals(0x00FF00, session.state.value.ringColor)
 
-        assertEquals(CommandResult.Confirmed, run(BrushCommand.ResetBrushHead))
+        assertEquals(CommandResult.Confirmed, run(BrushCommand.SetBrushHeadAge(0)))
         assertEquals(OralBCodec.BRUSH_HEAD to "00-5A-00-60-54-00-00-00-00", link.written.last())
         assertEquals(BrushHeadLeft(90, 21600), session.state.value.brushHeadLeft)
+
+        assertEquals(CommandResult.Confirmed, run(BrushCommand.SetBrushHeadAge(30)))
+        assertEquals(BrushHeadLeft(60, 14400), session.state.value.brushHeadLeft)
+    }
+
+    @Test
+    fun `the area timer goes off and comes back with its areas`() = runTest {
+        val session = io6()
+        val link = FakeIO6()
+        session.poll(link)
+        suspend fun run(command: BrushCommand): CommandResult {
+            val r = async { session.execute(command) }
+            runCurrent()
+            session.poll(link)
+            return r.await()
+        }
+        assertEquals(CommandResult.Confirmed, run(BrushCommand.SetSectorSeconds(0)))
+        assertEquals(OralBCodec.SECTOR_TIMER to "00-FF-FF-FF-FF-FF-FF-FF", link.written.last())
+        assertEquals(0, session.state.value.sectorSeconds)
+        assertEquals(CommandResult.Confirmed, run(BrushCommand.SetSectorSeconds(30)))
+        assertEquals(OralBCodec.SECTOR_TIMER to "1E-1E-1E-1E-FF-FF-FF-FF", link.written.last())
+
+        // A brush that was already off: back on with the app's four areas.
+        link.values[OralBCodec.SECTOR_TIMER] = OralBCodec.SECTOR_TIMER_OFF
+        val fresh = io6()
+        fresh.poll(link)
+        assertEquals(0, fresh.state.value.sectorSeconds)
+        val r = async { fresh.execute(BrushCommand.SetSectorSeconds(25)) }
+        runCurrent()
+        fresh.poll(link)
+        assertEquals(CommandResult.Confirmed, r.await())
+        assertEquals(OralBCodec.SECTOR_TIMER to "19-19-19-19-FF-FF-FF-FF", link.written.last())
+    }
+
+    @Test
+    fun `the lights the app has for a brush`() {
+        assertEquals(setOf(Light.CHARGING), OralBCodec.lights(hex(io6Standby)))
+        assertEquals(setOf(Light.CHARGING, Light.RAINBOW), OralBCodec.lights(hex("09-34-52-02-00-00-00-00-00-06-04"))) // iO4
+        assertEquals(setOf(Light.CHARGING), OralBCodec.lights(hex("08-35-52-02-00-00-00-00-00-05-04"))) // iO5, but protocol 8
+        assertEquals(emptySet<Light>(), OralBCodec.lights(hex("06-32-6B-02-72-00-00-01-01-01-04")))
+    }
+
+    @Test
+    fun `lights are sent, and only reported as sent`() = runTest {
+        val session = io6()
+        val link = FakeIO6()
+        session.poll(link)
+        assertEquals(setOf(Light.CHARGING, Light.OWN_RING_COLOR), session.state.value.lights)
+        val r = async { session.execute(BrushCommand.SetLight(Light.CHARGING, false)) }
+        runCurrent()
+        session.poll(link)
+        assertEquals(CommandResult.Sent, r.await())
+        assertEquals("10-70", link.commands.last())
+        assertEquals(CommandResult.Unsupported, session.execute(BrushCommand.SetLight(Light.RAINBOW, true))) // not an iO4/5
+        assertFalse(session.hasPendingCommands)
     }
 
     @Test
@@ -673,8 +740,10 @@ class OralBTest {
         assertEquals(CommandResult.Unsupported, session.execute(BrushCommand.SetModeCycle(listOf(ModeName.DAILY_CLEAN))))
         assertEquals(CommandResult.Unsupported, session.execute(BrushCommand.SetSectorSeconds(30)))
         assertEquals(CommandResult.Unsupported, session.execute(BrushCommand.SetRingColor(0)))
-        assertEquals(CommandResult.Unsupported, session.execute(BrushCommand.ResetBrushHead))
+        assertEquals(CommandResult.Unsupported, session.execute(BrushCommand.SetBrushHeadAge(0)))
+        assertEquals(CommandResult.Unsupported, session.execute(BrushCommand.SetLight(Light.OWN_RING_COLOR, false)))
         session.poll(FakeIO6())
+        assertEquals(CommandResult.Unsupported, session.execute(BrushCommand.SetBrushHeadAge(7))) // not one the app offers
         assertTrue(session.execute(BrushCommand.SetSectorSeconds(5)) is CommandResult.Invalid)
         assertTrue(session.execute(BrushCommand.SetSectorSeconds(33)) is CommandResult.Invalid)
         assertEquals(CommandResult.Unsupported, session.execute(BrushCommand.SetModeCycle(emptyList())))
@@ -691,14 +760,17 @@ class OralBTest {
             BrushCommand.SetModeCycle(listOf(ModeName.SENSITIVE)),
             BrushCommand.SetSectorSeconds(20),
             BrushCommand.SetRingColor(0xFFFFFF),
-            BrushCommand.ResetBrushHead,
+            BrushCommand.SetBrushHeadAge(14),
+            BrushCommand.SetSectorSeconds(0),
+            BrushCommand.SetLight(Light.CHARGING, true),
+            BrushCommand.SetLight(Light.OWN_RING_COLOR, false),
         ).forEach { c ->
             val r = async { session.execute(c) }
             runCurrent()
             session.poll(link)
             r.await()
         }
-        val allowed = setOf("26", "29", "2A", "2F", "31", "10-31")
+        val allowed = setOf("26", "29", "2A", "2F", "31", "10-31", "10-30", "10-70", "10-71")
         link.commands.forEach { assertTrue("unexpected $it", it in allowed || Regex("02-[0-1][0-9A-F]").matches(it)) }
     }
 }

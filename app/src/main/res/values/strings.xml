@@ -145,7 +145,8 @@
     <string name="blocked_by">Turn off “%1$s” first. The official app insists on that too.</string>
     <string name="switch_readonly_hint">Shown only – Bürstli doesn\'t change this yet.</string>
     <string name="head_title">Brush head</string>
-    <string name="head_hint">New head on? Tell the brush, and its reminder starts over: 90 days, like the official app does it.</string>
+    <string name="head_hint">Tell the brush about the head on it, and its reminder counts from there: 90 days for a new one, like the official app does it.</string>
+    <string name="head_used">In use for about %1$d days</string>
     <string name="head_reset">New head is on</string>
     <string name="cycle_title">Modes on the button</string>
     <string name="cycle_hint">The modes the button steps through, in this order. Untick what you never use; ticking adds a mode at the end.</string>
@@ -155,6 +156,15 @@
     <string name="color_title">Ring colour</string>
     <string name="color_hint">The colour of the light ring. Purely cosmetic, extremely important.</string>
     <string name="setting_waiting">Waiting for a short connection – keep the brush awake, but don\'t brush.</string>
+    <string name="sector_off">Off: the brush doesn\'t signal the next area.</string>
+    <string name="color_default">Back to the brush\'s own colours</string>
+    <string name="lights_title">Lights</string>
+    <string name="lights_hint">The brush doesn\'t say whether these are on – the official app doesn\'t know either, it just remembers what it sent. So Bürstli can only send.</string>
+    <string name="light_charging">Light while charging</string>
+    <string name="light_rainbow">Rainbow</string>
+    <string name="light_on">On</string>
+    <string name="light_off">Off</string>
+    <string name="sent_unconfirmed">Sent. The brush doesn\'t confirm this one – look at it.</string>
     <string name="picker_open">My brush isn\'t supported</string>
     <string name="picker_title">Which one is your brush?</string>
     <string name="picker_hint">Switch your brush on and hold it close to the phone – it is usually at the top. The list shows Bluetooth devices nearby; it stays on this phone and only the one you pick goes into a report.</string>

@@ -11,6 +11,7 @@ import io.github.damnms.buerstli.domain.BrushingRecord
 import io.github.damnms.buerstli.domain.Capabilities
 import io.github.damnms.buerstli.domain.CommandResult
 import io.github.damnms.buerstli.domain.DurationSpec
+import io.github.damnms.buerstli.domain.Light
 import io.github.damnms.buerstli.domain.ModeName
 import io.github.damnms.buerstli.domain.SupportLevel
 import io.github.damnms.buerstli.domain.Validation
@@ -32,11 +33,15 @@ import java.util.concurrent.ConcurrentLinkedQueue
  * connects only for a moment to read what the brush doesn't broadcast: battery, history, the
  * brush head reminder and the settings below.
  *
- * Exception to ADR-6, decided by the maintainer: it also changes what the official app changes
- * and an iO6 has – the modes the button steps through, the seconds per mouth area, the ring
- * colour, the brush head reminder (new head) and the clock – exactly as the app writes them, and
- * reads each back. Never the resets or debug commands. A setting waits for the next short
- * connection, which the adapter starts at once.
+ * Exception to ADR-6, decided by the maintainer: it also changes what the official app changes –
+ * the modes the button steps through, the area timer (seconds or off), the ring colour, the brush
+ * head reminder (how long the head has been in use) and the clock – exactly as the app writes
+ * them, and reads each back. Never the resets or debug commands. A setting waits for the next
+ * short connection, which the adapter starts at once.
+ *
+ * Exception to ADR-2, decided by the maintainer: the lights (while charging, rainbow, own ring
+ * colour off) are switched as the app switches them, but no brush reports them back – the app
+ * only remembers what it sent – so they end as [CommandResult.Sent], never as confirmed.
  */
 object OralBPassiveDriver : ToothbrushDriver {
     override val model = BrushModel(brand = "Oral-B", name = "Bluetooth toothbrush")
@@ -47,8 +52,10 @@ object OralBPassiveDriver : ToothbrushDriver {
         history = SupportLevel.EXPERIMENTAL,
         modeCycle = true,
         sectorSeconds = DurationSpec(seconds = 10..60, stepSeconds = 5), // Bürstli's choice: 40 s to 4 min in 4 areas
+        sectorTimerOff = true,
         ringColor = true,
-        brushHeadReset = true,
+        brushHeadAges = OralBCodec.BRUSH_HEAD_AGES,
+        lights = Light.entries.toSet(),
     )
     override val passive = true
     override val connectsBriefly = true
@@ -70,6 +77,8 @@ private class OralBSession : BrushSession {
     private var clockTried = false
     /** The modes the official app offers for this brush; without them Bürstli doesn't change the modes. */
     private var appChoices: List<ModeName>? = null
+    /** Lights the app switches on this brush, by its advertisement. */
+    private var advertisedLights: Set<Light> = emptySet()
     /** Areas of the sector timer as the brush reported them. */
     private var sectorAreas: Int? = null
     @Volatile private var brushHeadArrived: CompletableDeferred<Unit>? = null
@@ -92,6 +101,7 @@ private class OralBSession : BrushSession {
         val decoded = OralBCodec.decode(data) ?: return
         protocol = OralBCodec.protocol(data)
         OralBCodec.modeChoices(data)?.let { appChoices = it }
+        advertisedLights = OralBCodec.lights(data)
         val known = _state.value
         _state.value = decoded.copy(
             batteryPercent = known.batteryPercent,
@@ -101,7 +111,16 @@ private class OralBSession : BrushSession {
             modeCycleChoices = choices(known.modeCycle),
             sectorSeconds = known.sectorSeconds,
             ringColor = known.ringColor,
+            lights = lights(known.ringColor),
         )
+    }
+
+    /** The own ring colour can be switched off only where the brush has a ring colour. */
+    private fun lights(ringColor: Int?): Set<Light>? =
+        (advertisedLights + if (ringColor != null) setOf(Light.OWN_RING_COLOR) else emptySet()).ifEmpty { null }
+
+    private fun showRingColor(rgb: Int) {
+        _state.update { it.copy(ringColor = rgb, lights = lights(rgb)) }
     }
 
     private val idle get() = _state.value.activity in setOf(Activity.STANDBY, Activity.CHARGING)
@@ -189,12 +208,15 @@ private class OralBSession : BrushSession {
             }
             is BrushCommand.SetSectorSeconds -> {
                 val spec = caps.sectorSeconds ?: return CommandResult.Unsupported
-                if (sectorAreas == null) return CommandResult.Unsupported
+                if (s.sectorSeconds == null) return CommandResult.Unsupported // not read, or areas of different lengths
+                if (command.seconds == 0) return null
                 spec.validate(command.seconds).takeIf { it != Validation.Valid }?.let { CommandResult.Invalid(it) }
             }
             is BrushCommand.SetRingColor ->
                 if (s.ringColor == null || command.rgb !in 0..0xFFFFFF) CommandResult.Unsupported else null
-            BrushCommand.ResetBrushHead -> if (s.brushHeadLeft == null) CommandResult.Unsupported else null
+            is BrushCommand.SetBrushHeadAge ->
+                if (s.brushHeadLeft == null || command.daysUsed !in caps.brushHeadAges) CommandResult.Unsupported else null
+            is BrushCommand.SetLight -> if (s.lights?.contains(command.light) != true) CommandResult.Unsupported else null
             else -> CommandResult.Unsupported
         }
     }
@@ -223,9 +245,10 @@ private class OralBSession : BrushSession {
                 return if (back == command.modes) CommandResult.Confirmed else CommandResult.NotApplied
             }
             is BrushCommand.SetSectorSeconds -> {
-                val areas = sectorAreas ?: return CommandResult.Unsupported
+                val areas = if (command.seconds == 0) 0 else sectorAreas ?: OralBCodec.SECTOR_AREAS_DEFAULT
+                val value = if (areas == 0) OralBCodec.SECTOR_TIMER_OFF else OralBCodec.encodeSectorTimer(command.seconds, areas)
                 link.write(OralBCodec.CONFIGURE, OralBCodec.announce(p, OralBCodec.Setting.SECTOR_TIMER))
-                link.write(OralBCodec.SECTOR_TIMER, OralBCodec.encodeSectorTimer(command.seconds, areas))
+                link.write(OralBCodec.SECTOR_TIMER, value)
                 val back = OralBCodec.sectorTimer(link.read(OralBCodec.SECTOR_TIMER))
                 showSectorTimer(back)
                 return if (back == List(areas) { command.seconds }) CommandResult.Confirmed else CommandResult.NotApplied
@@ -235,15 +258,20 @@ private class OralBSession : BrushSession {
                 link.write(OralBCodec.RING_COLOR, OralBCodec.encodeRingColor(command.rgb))
                 link.write(OralBCodec.CONFIGURE, OralBCodec.RING_COLOR_ON)
                 val back = OralBCodec.ringColor(link.read(OralBCodec.RING_COLOR))
-                back?.let { rgb -> _state.update { it.copy(ringColor = rgb) } }
+                back?.let { showRingColor(it) }
                 return if (back == command.rgb) CommandResult.Confirmed else CommandResult.NotApplied
             }
-            BrushCommand.ResetBrushHead -> {
+            is BrushCommand.SetBrushHeadAge -> {
                 link.write(OralBCodec.CONFIGURE, OralBCodec.announce(p, OralBCodec.Setting.BRUSH_HEAD))
-                link.write(OralBCodec.BRUSH_HEAD, OralBCodec.encodeBrushHeadReset(p))
+                link.write(OralBCodec.BRUSH_HEAD, OralBCodec.encodeBrushHead(p, command.daysUsed))
                 val back = OralBCodec.brushHead(p, link.read(OralBCodec.BRUSH_HEAD))
                 back?.let { left -> _state.update { it.copy(brushHeadLeft = left) } }
-                return if (back?.days == OralBCodec.BRUSH_HEAD_DAYS) CommandResult.Confirmed else CommandResult.NotApplied
+                val days = OralBCodec.BRUSH_HEAD_DAYS - command.daysUsed
+                return if (back?.days == days) CommandResult.Confirmed else CommandResult.NotApplied
+            }
+            is BrushCommand.SetLight -> {
+                link.write(OralBCodec.CONFIGURE, OralBCodec.light(command.light, command.on))
+                return CommandResult.Sent // exception to ADR-2: the brush doesn't report it
             }
             else -> return CommandResult.Unsupported
         }
@@ -274,7 +302,7 @@ private class OralBSession : BrushSession {
         } catch (_: IOException) {
         }
         try {
-            OralBCodec.ringColor(link.read(OralBCodec.RING_COLOR))?.let { rgb -> _state.update { it.copy(ringColor = rgb) } }
+            OralBCodec.ringColor(link.read(OralBCodec.RING_COLOR))?.let { showRingColor(it) }
         } catch (_: IOException) {
         }
     }
@@ -294,10 +322,17 @@ private class OralBSession : BrushSession {
         return (app + (cycle ?: emptyList())).distinct()
     }
 
-    /** Shown only while every area has the same time; that's the one value Bürstli offers. */
+    /**
+     * Shown only while every area has the same time; that's the one value Bürstli offers. No areas
+     * is "off" (0); the area count is kept from before, for switching it back on.
+     */
     private fun showSectorTimer(seconds: List<Int>?) {
-        sectorAreas = seconds?.size
-        _state.update { it.copy(sectorSeconds = seconds?.distinct()?.singleOrNull()) }
+        if (seconds == null) {
+            _state.update { it.copy(sectorSeconds = null) }
+            return
+        }
+        if (seconds.isNotEmpty()) sectorAreas = seconds.size
+        _state.update { it.copy(sectorSeconds = if (seconds.isEmpty()) 0 else seconds.distinct().singleOrNull()) }
     }
 
     /**

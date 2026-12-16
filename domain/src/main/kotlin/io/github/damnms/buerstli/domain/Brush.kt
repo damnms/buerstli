@@ -21,12 +21,17 @@ data class Capabilities(
     /**
      * Settings a driver can change where the brush has them; each shows up once the brush reported
      * its current value (see [BrushState.modeCycle], [BrushState.sectorSeconds], [BrushState.ringColor],
-     * [BrushState.brushHeadLeft]).
+     * [BrushState.brushHeadLeft], [BrushState.lights]).
      */
     val modeCycle: Boolean = false,
     val sectorSeconds: DurationSpec? = null,
+    /** The area timer can also be switched off (seconds 0). */
+    val sectorTimerOff: Boolean = false,
     val ringColor: Boolean = false,
-    val brushHeadReset: Boolean = false,
+    /** How long the head on the brush may have been in use, in days, when the user tells the brush (0: new). */
+    val brushHeadAges: List<Int> = emptyList(),
+    /** Lights the driver can switch, where the brush has them. */
+    val lights: Set<Light> = emptySet(),
 ) {
     fun mode(index: Int): ModeSpec? = modes.firstOrNull { it.index == index }
 }
@@ -72,10 +77,12 @@ data class BrushState(
     val modeCycle: List<ModeName>? = null,
     /** Modes the brush may have in its cycle, for choosing; null if unknown. */
     val modeCycleChoices: List<ModeName>? = null,
-    /** Seconds per mouth area of the area timer, if all areas have the same. */
+    /** Seconds per mouth area of the area timer, if all areas have the same; 0 if it is off. */
     val sectorSeconds: Int? = null,
     /** Colour of the light ring, 0xRRGGBB. */
     val ringColor: Int? = null,
+    /** Lights this brush has that Bürstli can switch; whether they are on isn't known. */
+    val lights: Set<Light>? = null,
 ) {
     companion object {
         val UNKNOWN = BrushState()

@@ -72,7 +72,7 @@ internal class LaifenWaveV1Session(
         is BrushCommand.SetSwitch -> setSwitch(command)
         is BrushCommand.ActivateMode -> activateMode(command.modeIndex)
         is BrushCommand.SetModeCycle, is BrushCommand.SetSectorSeconds, is BrushCommand.SetRingColor,
-        BrushCommand.ResetBrushHead -> CommandResult.Unsupported
+        is BrushCommand.SetBrushHeadAge, is BrushCommand.SetLight -> CommandResult.Unsupported
     }
 
     /** Null if the mode can be used right now, otherwise why not. */

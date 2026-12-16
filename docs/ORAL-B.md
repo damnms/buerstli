@@ -177,9 +177,14 @@ reads every setting back (ADR-2):
   ([settings](#settings--app-1092)): **modes on the button** (`29`, `FF25`; the choices are the
   official app's list for the iO series, see below; without one the modes aren't offered),
   **area timer** (`2A`, `FF26`; only the
-  8-byte form, the same seconds for every area, 10–60 s in steps of 5 – Bürstli's choice),
-  **ring colour** (`2F`, `FF2B`, then `10 31`), **new brush head** (`31`, `FF2D`: 90 days,
-  21,600 s, like the app).
+  8-byte form, the same seconds for every area, 10–60 s in steps of 5 – Bürstli's choice – or
+  off; back on after "off" it uses the app's four areas), **ring colour** (`2F`, `FF2B`, then
+  `10 31`), **brush head** (`31`, `FF2D`: new, or in use for about 14, 30 or 60 days, like the app).
+
+Exception to ADR-2, decided by the maintainer (0.21.0): the **lights** – while charging
+(`10 70`/`10 71`), rainbow (`10 60`/`10 61`, iO 4 and 5 only) and "own ring colour off"
+(`10 30`) – are sent as the app sends them, but no brush reports them back; the app only
+remembers what it sent. Bürstli says "sent", never "saved", and remembers nothing.
 
 A change waits for the next short connection; the adapter starts one at once (every 5 s at most)
 while the brush is idle, and gives up after 2 minutes. `FF21` also takes commands that change or
@@ -214,8 +219,8 @@ in [#15](https://github.com/damnms/buerstli/issues/15):
 
 ## To check on a real brush
 
-- The settings (0.20.0): do modes, area timer, ring colour and "new head" change on the brush,
-  and does Bürstli read the new value back? Does the clock come out right (dates in the history)?
+- The settings of 0.21.0: area timer off and on again, brush head age (does the Oral-B app show
+  the new days?), the light while charging, the brush's own colours again.
 - Does the history match the official app's (sessions, times, modes)? Are the session times
   right once the clock is set?
 - "Too much pressure": the iO6 showed 1 s on nearly every session (bytes 10–11, tenths of a
@@ -285,9 +290,9 @@ statistics · `FF81`–`FF85` firmware update.
 
 ## Settings – app 10.9.2
 
-What the official app changes on a brush and how. Bürstli uses the clock, the modes, the area
-timer, the ring colour and the brush head reminder ([writing](#writing)); **none of it was tried on
-a real brush yet**. Every setting is the announcement on `FF21`
+What the official app changes on a brush and how. Bürstli uses all of it except the brushing timer
+signals (`FF24`), smart guide and first day of the week ([writing](#writing)). The modes and the ring
+colour were changed on an iO6 (#15). Every setting is the announcement on `FF21`
 (above) immediately followed by the value on its own characteristic, as one list of writes; the
 access key comes first on protocol 7 to 9.
 
@@ -295,6 +300,15 @@ access key comes first on protocol 7 to 9.
 |---|---|---|---|
 | Clock and time zone | `26` | `FF22`: seconds since 2000-01-01 UTC, 4 bytes LE · `FF23`: UTC offset in quarter hours, 1 byte (hours × 4 + minutes / 15) | written together, from the phone's clock |
 | Modes the button cycles through | `29` | `FF25`: 8 bytes, mode numbers in order, the rest "off" (`07` from protocol 6, `00` before) | the iO6 had `00 01 03 02 04 07 07 07` |
+| Sector ("quadrant") timer | `2A` | `FF26`: seconds per sector – 8 bytes, one per sector, unused `FF` (iO6: `1E 1E 1E 1E FF FF FF FF`); some protocols use 16 bytes, two per sector | "custom": the app splits a total time evenly over *n* sectors and spreads the rest; presets "professional" 4 × 30 s, "two minutes" 1 × 120 s; "off" (`QuadrantTimer.DISABLE`) writes `00 FF FF FF FF FF FF FF` on protocol 6 to 9 (the 8-byte form), 16 × `00` before |
+| Brushing timer signals | `28` | `FF24`: 1 byte – the app writes `08` + `02` + `01` if its timer setting is on + `04` if the "quadrant timer visual" is on; when both are off it also switches the sector timer off | after a reset `0F`. The iO6 has no `FF24`; not used by Bürstli |
+| Light ring colour | `2F` | `FF2B`: red, green, blue, identifier; then Control `10 31` | own colour off: `10 30` (back to the brush's colours), on: `10 31`; whether the own colour is on, the brush doesn't report – the app keeps it in its preferences. Only where `Brush.hasSmartRing()`: all iO ids above and Genius D701/D706, Smart D700. The iO6 had `FF 64 00 00` |
+| Brush head reminder | `31` | `FF2D`: state, days (2 bytes LE), brushing seconds (2 bytes LE), from protocol 7 four more `00` | state `00`, *n* days, *n* × 240 s (two 2-minute sessions a day). The app asks how long the head has been in use: new (90 days, 21,600 s), about 14, 30 or 60 days (76, 60, 30 days left). It never writes "off" (state `FF`) |
+| Light while charging | – | Control `10 70` off / `10 71` on | protocol 7 to 9 (`supportsChargeIllumination`). Not reported by the brush: the app remembers it (`CHARGE_ILLUMINATION`, on after a reset) |
+| Rainbow light | – | Control `10 60` off / `10 61` on, `10 62` shows it | protocol 7 and 9, only the "Galaxy" ids 52, 53, 165 (iO 4 and 5; `supportsRainbowIllumination`). Not reported either (`RAINBOW_ILLUMINATION`) |
+| Flight mode | `47` | – | in the SDK, but no screen of the app sends it; neither tongue time (`2B`, `FF27`) nor pressure settings (`2C`, `FF28`) |
+| Smart guide | `33 50` off / `33 51` on | – | only protocol 3 can choose (`canAdjustSmartGuide`), 1–2 always use it |
+| First day of the week | `50 n` | – | |
 
 The app doesn't offer the modes the brush happens to have on its button, but a fixed list by iO
 series (`SonosMetadata` variant, the same numbers as byte 9): iO 9 and 10 all seven (daily clean,
@@ -302,13 +316,6 @@ sensitive, gum care, whitening, intense, super sensitive, tongue clean), iO 8 wi
 clean, iO 4 to 7 and an undefined series five, without tongue clean and super sensitive; with no
 variant known, none. Bürstli 0.20.0 offered the modes it had seen on the button instead, so a mode
 taken out was gone after reconnecting (iO6, #15); from 0.20.1 it uses the app's list.
-| Sector ("quadrant") timer | `2A` | `FF26`: seconds per sector – 8 bytes, one per sector, unused `FF` (iO6: `1E 1E 1E 1E FF FF FF FF`); some protocols use 16 bytes, two per sector | "custom": the app splits a total time evenly over *n* sectors and spreads the rest; "off" writes the empty pattern (`00 FF …` in the 8-byte form – likely, not traced to the end) |
-| Brushing timer signals | `28` | `FF24`: 1 byte – the app always sets bits 1 and 3; bits 0 and 2 are its two switches (fields "vibrate all signals" / "flashing all signals", which bit is which not traced) | after a reset `0F`. The iO6 has no `FF24` |
-| Light ring colour | `2F` | `FF2B`: red, green, blue, identifier; then Control `10 31` | own colour off: `10 30`, on: `10 31`. Only where `Brush.hasSmartRing()`: all iO ids above and Genius D701/D706, Smart D700. The iO6 had `FF 64 00 00` |
-| Brush head reminder | `31` | `FF2D`: state, days (2 bytes LE), brushing seconds (2 bytes LE), from protocol 7 four more `00` | new head / new interval: state `00`, *n* days, *n* × 240 s (two 2-minute sessions a day); the app's default is 90 days, 21,600 s. Off: state `FF` |
-| Flight mode | `47` | – | |
-| Smart guide | `33 50` off / `33 51` on | – | only protocol 3 can choose (`canAdjustSmartGuide`), 1–2 always use it |
-| First day of the week | `50 n` | – | |
 
 **Control** (`FF21`, no announcement): `10 mm` switches to mode *mm* now (the mode numbers of
 protocol 1–5) · `10 29` resets the memory timer · `10 20` stops the timer signal · `10 30`/`10 31`

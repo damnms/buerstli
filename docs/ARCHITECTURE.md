@@ -55,7 +55,9 @@ against packets captured from real brushes.
 
 **ADR-2: Verify writes by reading back.** A command only counts as `Confirmed` when the brush
 reports the new state itself. "Probably worked" is not good enough for something people put
-in their mouth twice a day.
+in their mouth twice a day. One exception, decided by the maintainer: Oral-B's lights, which no
+brush reports and the vendor app only remembers; they end as `Sent`, shown as "sent, look at the
+brush", never as saved ([ORAL-B.md](ORAL-B.md#writing)).
 
 **ADR-3: Capabilities drive the UI.** The UI never asks "is this a Laifen?". It renders
 whatever modes and parameters the driver declares, so a new brand needs no UI changes
@@ -104,10 +106,11 @@ the app refuses (high frequency during deep clean) and by reading back (ADR-2); 
 [LAIFEN.md](LAIFEN.md#wave-pro-writing).
 
 Third exception, decided by the maintainer: the experimental Oral-B driver sets the clock and
-changes the modes on the button, the area timer, the ring colour and the brush head reminder,
-exactly as the official app writes them, after an iO6 owner's reports confirmed the reading.
+changes the modes on the button, the area timer (seconds or off), the ring colour, the brush head
+reminder and the lights, exactly as the official app writes them, after an iO6 owner's reports confirmed the reading.
 Guarded by a codec that builds only these commands (never the resets or debug commands) and by
-reading every value back (ADR-2); see [ORAL-B.md](ORAL-B.md#writing).
+reading every value back (ADR-2; the lights are the exception above); see
+[ORAL-B.md](ORAL-B.md#writing).
 
 For everything else, Bürstli recognizes the brush and lets its owner record a report in the app –
 also from an experimental driver, when something looks wrong.

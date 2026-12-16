@@ -61,6 +61,7 @@ import io.github.damnms.buerstli.domain.BrushState
 import io.github.damnms.buerstli.domain.CommandResult
 import io.github.damnms.buerstli.domain.KeySpec
 import io.github.damnms.buerstli.domain.KeyStatus
+import io.github.damnms.buerstli.domain.Light
 import io.github.damnms.buerstli.domain.ModeSpec
 import io.github.damnms.buerstli.domain.ParameterKind
 import io.github.damnms.buerstli.domain.Access
@@ -86,7 +87,9 @@ class Actions(
     val saveSector: () -> Unit,
     val discardSector: () -> Unit,
     val setRingColor: (rgb: Int) -> Unit,
-    val resetBrushHead: () -> Unit,
+    val setBrushHeadAge: (daysUsed: Int) -> Unit,
+    val setSectorOn: (Boolean) -> Unit,
+    val setLight: (Light, Boolean) -> Unit,
     val startCapture: (untilStopped: Boolean) -> Unit,
     val finishCapture: () -> Unit,
     val finishRecording: () -> Unit,
@@ -509,12 +512,19 @@ private fun OtherSettings(
     editable: Boolean,
     actions: Actions,
 ) {
-    if (caps.brushHeadReset && state.brushHeadLeft != null) InfoCard {
+    if (caps.brushHeadAges.isNotEmpty() && state.brushHeadLeft != null) InfoCard {
         val status = ui.save[Setting.BRUSH_HEAD]
+        val enabled = editable && status !is SaveStatus.Saving
         Text(stringResource(R.string.head_title), style = MaterialTheme.typography.titleMedium)
         Text(stringResource(R.string.head_hint), style = MaterialTheme.typography.bodySmall)
-        Button(onClick = actions.resetBrushHead, enabled = editable && status !is SaveStatus.Saving) {
-            Text(stringResource(R.string.head_reset))
+        caps.brushHeadAges.forEach { days ->
+            if (days == 0) {
+                Button(onClick = { actions.setBrushHeadAge(0) }, enabled = enabled) { Text(stringResource(R.string.head_reset)) }
+            } else {
+                OutlinedButton(onClick = { actions.setBrushHeadAge(days) }, enabled = enabled) {
+                    Text(stringResource(R.string.head_used, days))
+                }
+            }
         }
         SettingStatus(status)
     }
@@ -548,28 +558,41 @@ private fun OtherSettings(
         val status = ui.save[Setting.SECTOR_TIMER]
         val saving = status is SaveStatus.Saving
         val shown = ui.sectorDraft ?: onBrush
-        Text(stringResource(R.string.sector_title), style = MaterialTheme.typography.titleMedium)
-        Text(
-            stringResource(R.string.sector_value, shown),
-            style = MaterialTheme.typography.headlineSmall,
-            fontWeight = FontWeight.Bold,
-        )
-        Slider(
-            value = shown.toFloat().coerceIn(spec.seconds.first.toFloat(), spec.seconds.last.toFloat()),
-            onValueChange = {
-                val snapped = spec.seconds.first +
-                    ((it - spec.seconds.first) / spec.stepSeconds).roundToInt() * spec.stepSeconds
-                actions.editSector(snapped)
-            },
-            valueRange = spec.seconds.first.toFloat()..spec.seconds.last.toFloat(),
-            steps = ((spec.seconds.last - spec.seconds.first) / spec.stepSeconds - 1).coerceAtLeast(0),
-            enabled = editable && !saving,
-        )
-        Text(stringResource(R.string.sector_hint), style = MaterialTheme.typography.bodySmall)
-        if (ui.sectorDraft != null && editable) {
-            Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-                Button(onClick = actions.saveSector, enabled = !saving) { Text(stringResource(R.string.save)) }
-                TextButton(onClick = actions.discardSector, enabled = !saving) { Text(stringResource(R.string.discard)) }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(stringResource(R.string.sector_title), style = MaterialTheme.typography.titleMedium, modifier = Modifier.weight(1f))
+            if (caps.sectorTimerOff) {
+                SwitchControl(
+                    checked = onBrush != 0,
+                    onCheckedChange = { actions.setSectorOn(it) },
+                    enabled = editable && !saving,
+                )
+            }
+        }
+        if (onBrush == 0) {
+            Text(stringResource(R.string.sector_off), style = MaterialTheme.typography.bodySmall)
+        } else {
+            Text(
+                stringResource(R.string.sector_value, shown),
+                style = MaterialTheme.typography.headlineSmall,
+                fontWeight = FontWeight.Bold,
+            )
+            Slider(
+                value = shown.toFloat().coerceIn(spec.seconds.first.toFloat(), spec.seconds.last.toFloat()),
+                onValueChange = {
+                    val snapped = spec.seconds.first +
+                        ((it - spec.seconds.first) / spec.stepSeconds).roundToInt() * spec.stepSeconds
+                    actions.editSector(snapped)
+                },
+                valueRange = spec.seconds.first.toFloat()..spec.seconds.last.toFloat(),
+                steps = ((spec.seconds.last - spec.seconds.first) / spec.stepSeconds - 1).coerceAtLeast(0),
+                enabled = editable && !saving,
+            )
+            Text(stringResource(R.string.sector_hint), style = MaterialTheme.typography.bodySmall)
+            if (ui.sectorDraft != null && editable) {
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Button(onClick = actions.saveSector, enabled = !saving) { Text(stringResource(R.string.save)) }
+                    TextButton(onClick = actions.discardSector, enabled = !saving) { Text(stringResource(R.string.discard)) }
+                }
             }
         }
         SettingStatus(status)
@@ -589,12 +612,40 @@ private fun OtherSettings(
                             .clip(CircleShape)
                             .background(Color(0xFF000000.toInt() or rgb))
                             .border(if (rgb == color) 4.dp else 1.dp, MaterialTheme.colorScheme.onSurface, CircleShape)
-                            .clickable(enabled = editable && !saving && rgb != color) { actions.setRingColor(rgb) },
+                            // The current colour too: after "own colours" it switches the chosen colour back on.
+                            .clickable(enabled = editable && !saving) { actions.setRingColor(rgb) },
                     )
                 }
             }
         }
         SettingStatus(status)
+        if (state.lights?.contains(Light.OWN_RING_COLOR) == true) {
+            val own = ui.save[Setting.LIGHT_OWN_COLOR]
+            TextButton(
+                onClick = { actions.setLight(Light.OWN_RING_COLOR, false) },
+                enabled = editable && own !is SaveStatus.Saving,
+            ) { Text(stringResource(R.string.color_default)) }
+            SettingStatus(own)
+        }
+    }
+    val lights = state.lights.orEmpty().filter { it != Light.OWN_RING_COLOR && it in caps.lights }
+    if (lights.isNotEmpty()) InfoCard {
+        Text(stringResource(R.string.lights_title), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(R.string.lights_hint), style = MaterialTheme.typography.bodySmall)
+        lights.forEach { light ->
+            val status = ui.save[Setting.of(light)]
+            val enabled = editable && status !is SaveStatus.Saving
+            Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Text(
+                    stringResource(if (light == Light.CHARGING) R.string.light_charging else R.string.light_rainbow),
+                    style = MaterialTheme.typography.bodyMedium,
+                    modifier = Modifier.weight(1f),
+                )
+                OutlinedButton(onClick = { actions.setLight(light, true) }, enabled = enabled) { Text(stringResource(R.string.light_on)) }
+                OutlinedButton(onClick = { actions.setLight(light, false) }, enabled = enabled) { Text(stringResource(R.string.light_off)) }
+            }
+            SettingStatus(status)
+        }
     }
 }
 
@@ -878,6 +929,7 @@ private fun switchTitle(switch: Switch): Int? = when (switch) {
 private fun SaveResult(result: CommandResult) {
     val (text, isError) = when (result) {
         CommandResult.Confirmed -> stringResource(R.string.saved) to false
+        CommandResult.Sent -> stringResource(R.string.sent_unconfirmed) to false
         CommandResult.NotApplied -> stringResource(R.string.not_applied) to true
         is CommandResult.Failed -> stringResource(R.string.save_failed) to true
         is CommandResult.Unavailable -> stringResource(R.string.unavailable_hf) to true
