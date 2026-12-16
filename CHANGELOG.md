@@ -6,6 +6,8 @@ All notable changes to Bürstli are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.21.0] - 2026-12-16
+
 ### Added
 - Oral-B: switch the area timer off and on, tell the brush how long its head has been in use,
   switch the light while charging (and the rainbow on iO4/5), and go back to the brush's own ring
