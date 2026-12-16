@@ -6,6 +6,10 @@ import io.github.damnms.buerstli.domain.Advertisement
 import io.github.damnms.buerstli.domain.BrushCommand
 import io.github.damnms.buerstli.domain.BrushLink
 import io.github.damnms.buerstli.domain.CommandResult
+import io.github.damnms.buerstli.domain.ModeSettings
+import io.github.damnms.buerstli.domain.ParameterKind.RANGE
+import io.github.damnms.buerstli.domain.ParameterKind.SPEED
+import io.github.damnms.buerstli.domain.ParameterKind.STRENGTH
 import io.github.damnms.buerstli.domain.SupportLevel
 import io.github.damnms.buerstli.domain.Switch
 import kotlinx.coroutines.test.runTest
@@ -240,21 +244,95 @@ class LaifenWaveProTest {
             ),
             writable,
         )
-        assertTrue(LaifenWaveProDriver.capabilities.modes.isEmpty())
+        val modes = LaifenWaveProDriver.capabilities.modes
+        assertEquals(listOf(0, 1, 2, 3), modes.map { it.index })
+        assertEquals(listOf(false, false, false, true), modes.map { it.highFrequency })
+        assertEquals(Switch.HIGH_FREQUENCY, modes[3].requires)
+        modes.forEach { m -> assertEquals(listOf(1..10, 1..10, 1..10), listOf(STRENGTH, RANGE, SPEED).map { m.spec(it)!!.range }) }
     }
 
-    /** A brush that applies switch and duration writes and answers with a status, like the real one. */
-    private inner class FakeWavePro(initial: ByteArray? = null) : BrushLink {
+    // --- modes ---
+
+    /** The 44-byte mode table as laid out in [LaifenWaveProCodec]: zones off, every entry with its index. */
+    private fun modeTable(active: Int = 0, values: Map<Int, List<Int>> = defaultModes): ByteArray {
+        val p = ByteArray(44)
+        p[0] = active.toByte()
+        val entries = mapOf(0 to 6, 4 to 10, 5 to 14, 1 to 19, 6 to 23, 7 to 27, 2 to 32, 8 to 36, 9 to 40)
+        entries.forEach { (index, at) -> p[at] = index.toByte(); listOf(5, 5, 5).forEachIndexed { i, v -> p[at + 1 + i] = v.toByte() } }
+        values.forEach { (mode, v) ->
+            val at = if (mode == 3) 2 else entries.getValue(mode) + 1
+            v.forEachIndexed { i, x -> p[at + i] = x.toByte() }
+        }
+        return p
+    }
+
+    private val defaultModes = mapOf(0 to listOf(3, 4, 5), 1 to listOf(5, 6, 7), 2 to listOf(8, 9, 10), 3 to listOf(10, 2, 6))
+
+    private fun settings(s: Int, r: Int, v: Int) = ModeSettings.of(STRENGTH to s, RANGE to r, SPEED to v)
+
+    @Test
+    fun `the mode table request is the vendor app's`() {
+        assertArrayEquals(Packets.hex("AA-41-09-00-00-00-E2"), LaifenWaveProCodec.requestModes())
+        val f = LaifenFrame.decode(LaifenWaveProCodec.requestModes())!!
+        assertEquals(LaifenFrame.Function.READ, f.function)
+        assertEquals(0x0109, f.command)
+    }
+
+    @Test
+    fun `the mode table is read as amplitude, angle and speed`() {
+        val modes = LaifenWaveProCodec.decodeModes(LaifenFrame.decode(frame(0x5A, 3, 0x0109, modeTable()))!!)!!
+        assertEquals(settings(3, 4, 5), modes[0])
+        assertEquals(settings(5, 6, 7), modes[1])
+        assertEquals(settings(8, 9, 10), modes[2])
+        assertEquals(settings(10, 2, 6), modes[3])
+        // Too short (the app's 19-byte form of another model) or not from the brush: not a Wave Pro table.
+        assertNull(LaifenWaveProCodec.decodeModes(LaifenFrame.decode(frame(0x5A, 3, 0x0109, ByteArray(19)))!!))
+        assertNull(LaifenWaveProCodec.decodeModes(LaifenFrame.decode(frame(0xAA, 0, 0x0109, modeTable()))!!))
+    }
+
+    @Test
+    fun `mode writes are the vendor app's`() {
+        // index, amplitude, angle, speed – Tb92ModeActivity sends the three sliders unchanged.
+        val write = LaifenFrame.decode(LaifenWaveProCodec.encodeModeSettings(2, settings(7, 3, 9)))!!
+        assertEquals(LaifenFrame.Function.WRITE, write.function)
+        assertEquals(0x0109, write.command)
+        assertArrayEquals(byteArrayOf(2, 7, 3, 9), write.payload)
+        assertArrayEquals(byteArrayOf(1), LaifenFrame.decode(LaifenWaveProCodec.encodeSelectMode(1))!!.payload)
+        assertTrue(runCatching { LaifenWaveProCodec.encodeModeSettings(0, settings(0, 3, 9)) }.isFailure)
+        assertTrue(runCatching { LaifenWaveProCodec.encodeSelectMode(4) }.isFailure) // zones aren't selected
+    }
+
+    /**
+     * A brush that applies switch, duration and mode writes and answers with a status, like the
+     * real one; it answers a read request with its mode table. Reads are kept apart from writes.
+     */
+    private inner class FakeWavePro(initial: ByteArray? = null, var table: ByteArray = modeTable()) : BrushLink {
         private var current: ByteArray = initial ?: status()
         val subscribed = mutableListOf<UUID>()
         val writes = mutableListOf<ByteArray>()
+        val requests = mutableListOf<ByteArray>()
         var applies = true
         lateinit var session: io.github.damnms.buerstli.domain.BrushSession
         override suspend fun read(characteristic: UUID): ByteArray = ByteArray(0)
         override suspend fun enableNotifications(characteristic: UUID) { subscribed += characteristic }
         override suspend fun write(characteristic: UUID, data: ByteArray) {
-            writes += data
             val f = LaifenFrame.decode(data)!!
+            if (f.function == LaifenFrame.Function.READ) {
+                requests += data
+                if (f.command == 0x0109) session.onNotification(characteristic, frame(0x5A, 3, 0x0109, table))
+                return
+            }
+            writes += data
+            if (applies && f.command == 0x0109) {
+                val m = f.payload[0].toInt()
+                if (f.payload.size == 1) {
+                    current = current.copyOf().also { it[0] = m.toByte() }
+                    table = table.copyOf().also { it[0] = m.toByte() }
+                } else {
+                    val at = mapOf(0 to 7, 1 to 20, 2 to 33, 3 to 2).getValue(m)
+                    table = table.copyOf().also { t -> f.payload.copyInto(t, at, 1, 4) }
+                }
+            }
             if (applies) {
                 val byteOf = mapOf(
                     0x010C to 3, 0x0202 to 1, 0x0203 to 12, 0x0207 to 15, 0x0210 to 16, 0x0211 to 24, 0x0212 to 25,
@@ -341,7 +419,60 @@ class LaifenWaveProTest {
         assertEquals(CommandResult.Unsupported, session.execute(BrushCommand.SetSwitch(Switch.LIFT_TO_WAKE, false)))
         // Before the first status there is no threshold to send back with the pressure warning.
         assertEquals(CommandResult.Unsupported, session.execute(BrushCommand.SetSwitch(Switch.PRESSURE_WARNING, false)))
-        assertEquals(CommandResult.Unsupported, session.execute(BrushCommand.ActivateMode(1)))
+        assertEquals(CommandResult.UnknownMode(4), session.execute(BrushCommand.ActivateMode(4)))
+        assertTrue(link.writes.isEmpty())
+    }
+
+    @Test
+    fun `the mode table is asked for once on start and shown`() = runTest {
+        val link = FakeWavePro()
+        val session = connected(link).apply { start() }
+        assertEquals(1, link.requests.size)
+        assertTrue(link.writes.isEmpty())
+        assertEquals(settings(8, 9, 10), session.state.value.modes[2])
+        // A status doesn't wipe the modes.
+        session.onNotification(LaifenWaveV1Codec.CHARACTERISTIC, frame(0x5A, 2, 0x0103, status(mode = 2)))
+        assertEquals(settings(3, 4, 5), session.state.value.modes[0])
+        assertEquals(2, session.state.value.activeModeIndex)
+    }
+
+    @Test
+    fun `changing a mode writes it, makes it active and reads the table back`() = runTest {
+        val link = FakeWavePro(status(mode = 0))
+        val session = connected(link).apply { start() }
+        assertEquals(CommandResult.Confirmed, session.execute(BrushCommand.ChangeModeSettings(1, settings(2, 10, 4))))
+        assertEquals(listOf(listOf(1, 2, 10, 4), listOf(1)), link.writes.map { w -> LaifenFrame.decode(w)!!.payload.map { it.toInt() } })
+        assertEquals(2, link.requests.size) // on start, and to confirm
+        assertEquals(settings(2, 10, 4), session.state.value.modes[1])
+        assertEquals(1, session.state.value.activeModeIndex)
+    }
+
+    @Test
+    fun `using a mode is confirmed by the status`() = runTest {
+        val link = FakeWavePro(status(mode = 0))
+        val session = connected(link).apply { start() }
+        assertEquals(CommandResult.Confirmed, session.execute(BrushCommand.ActivateMode(2)))
+        assertArrayEquals(byteArrayOf(2), LaifenFrame.decode(link.writes.single())!!.payload)
+    }
+
+    @Test
+    fun `a brush that ignores a mode change is reported`() = runTest {
+        val link = FakeWavePro(status(mode = 0)).apply { applies = false }
+        val session = connected(link).apply { start() }
+        assertEquals(CommandResult.NotApplied, session.execute(BrushCommand.ChangeModeSettings(1, settings(2, 10, 4))))
+    }
+
+    @Test
+    fun `modes are checked before anything is sent`() = runTest {
+        val link = FakeWavePro(status(hf = 0))
+        val session = connected(link).apply { start() }
+        assertTrue(session.execute(BrushCommand.ChangeModeSettings(0, settings(0, 5, 5))) is CommandResult.Invalid)
+        assertTrue(session.execute(BrushCommand.ChangeModeSettings(0, settings(5, 11, 5))) is CommandResult.Invalid)
+        assertEquals(CommandResult.Unavailable(Switch.HIGH_FREQUENCY), session.execute(BrushCommand.ActivateMode(3)))
+        assertEquals(
+            CommandResult.Unavailable(Switch.HIGH_FREQUENCY),
+            session.execute(BrushCommand.ChangeModeSettings(3, settings(5, 5, 5))),
+        )
         assertTrue(link.writes.isEmpty())
     }
 

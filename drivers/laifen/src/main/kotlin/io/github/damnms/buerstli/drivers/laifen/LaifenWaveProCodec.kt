@@ -2,6 +2,10 @@ package io.github.damnms.buerstli.drivers.laifen
 
 import io.github.damnms.buerstli.domain.Activity
 import io.github.damnms.buerstli.domain.BrushState
+import io.github.damnms.buerstli.domain.ModeSettings
+import io.github.damnms.buerstli.domain.ParameterKind.RANGE
+import io.github.damnms.buerstli.domain.ParameterKind.SPEED
+import io.github.damnms.buerstli.domain.ParameterKind.STRENGTH
 import io.github.damnms.buerstli.domain.Switch
 
 /**
@@ -21,7 +25,7 @@ import io.github.damnms.buerstli.domain.Switch
  *
  * The app names 16 "pressure sensor on" and 30 "sleep protection"; the labels here follow what
  * the Home Assistant integration saw change when switching the features in the vendor app.
- * The modes themselves are not read: their values aren't part of this status.
+ * The modes' values aren't part of this status; they come from the mode table ([MODES]).
  */
 object LaifenWaveProCodec {
     const val STATUS = 0x0103    // 36-byte status: right after subscribing, every few seconds and on every change
@@ -41,6 +45,7 @@ object LaifenWaveProCodec {
         // Each mode has its own duration; the active mode's is the one that counts.
         val active = p[0].takeIf { it in 0 until MODE_COUNT }
         return BrushState(
+            activeModeIndex = active,
             batteryPercent = p[2].coerceIn(0, 100),
             brushingDurationSeconds = active?.let { (p[4 + 2 * it] shl 8) or p[5 + 2 * it] },
             activity = if (p[13] == 1) Activity.BRUSHING else Activity.STANDBY, // 0 idle, 2 just stopped
@@ -81,6 +86,53 @@ object LaifenWaveProCodec {
             brushingSeconds = frame.payload[1].toInt() and 0xFF,
             pressureHigh = (frame.payload[2].toInt() and 0xFF) == OVER_PRESSURE,
         )
+    }
+
+    // --- modes: the vendor app's mode table (Laifen 3.3.4, its Wave Pro screens), see docs/LAIFEN.md ---
+
+    /** Mode table: read with [requestModes], one mode's values or the active mode written with [MODES] too. */
+    const val MODES = 0x0109
+
+    /** Each value 1-10, as the sliders of the vendor app's Wave Pro mode screen. */
+    val MODE_VALUES = 1..10
+
+    /**
+     * The answer to [requestModes] on a Wave Pro: 44 bytes. 0 the active mode; 2-4 high
+     * frequency; then soft, gum care and powerful, each a zones switch and three entries of 4 bytes
+     * (index, amplitude, angle, speed) for all teeth, sides and chewing surfaces:
+     *
+     *   5 soft zones · 6-9 soft (0) · 10-13 sides (4) · 14-17 chewing surfaces (5)
+     *   18 gum care zones · 19-22 gum care (1) · 23-26 (6) · 27-30 (7)
+     *   31 powerful zones · 32-35 powerful (2) · 36-39 (8) · 40-43 (9)
+     *
+     * The index in brackets is the one [encodeModeSettings] writes; 3 is high frequency. A
+     * 19-byte form without zones and high frequency exists in the app for another model.
+     */
+    private const val MODE_TABLE_SIZE = 44
+    private val modeValuesAt = mapOf(0 to 7, 1 to 20, 2 to 33, 3 to 2)
+
+    fun requestModes(): ByteArray = LaifenFrame.read(MODES)
+
+    /** Strength = amplitude, range = angle, speed = speed, as the vendor app names them. */
+    fun decodeModes(frame: LaifenFrame): Map<Int, ModeSettings>? {
+        if (frame.command != MODES || frame.start != 0x5A || frame.payload.size < MODE_TABLE_SIZE) return null
+        val p = IntArray(frame.payload.size) { frame.payload[it].toInt() and 0xFF }
+        return modeValuesAt.mapValues { (_, at) -> ModeSettings.of(STRENGTH to p[at], RANGE to p[at + 1], SPEED to p[at + 2]) }
+    }
+
+    /** One mode's values: index, amplitude, angle, speed – what the vendor app sends after a slider moves. */
+    fun encodeModeSettings(mode: Int, settings: ModeSettings): ByteArray {
+        require(mode in 0 until MODE_COUNT) { "mode $mode" }
+        val values = listOf(STRENGTH, RANGE, SPEED).map { kind ->
+            requireNotNull(settings[kind]).also { require(it in MODE_VALUES) { "$kind $it" } }
+        }
+        return LaifenFrame.write(MODES, byteArrayOf(mode.toByte()) + values.map { it.toByte() })
+    }
+
+    /** Make [mode] the active one: the same command with only the index. */
+    fun encodeSelectMode(mode: Int): ByteArray {
+        require(mode in 0 until MODE_COUNT) { "mode $mode" }
+        return LaifenFrame.write(MODES, byteArrayOf(mode.toByte()))
     }
 
     // --- writing: the vendor app's commands (Laifen 3.3.4, its Wave Pro screen), see docs/LAIFEN.md ---

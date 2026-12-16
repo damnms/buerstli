@@ -3,7 +3,7 @@
 <p><b>Unterstützte Bürsten</b></p>
 <ul>
 <li><b>Laifen Wave (LFTB01)</b> – an einer echten Bürste getestet: Akku, alle vier Modi mit Stärke, Weite und Tempo, Modus wechseln, Putzdauer, 30-Sekunden-Signal, Hochfrequenz (der versteckte vierte Modus), Putzen starten und stoppen vom Handy aus, Flugmodus, Firmware-Version.</li>
-<li><b>Laifen Wave Pro (LFTB02)</b> – experimentell, Lesen von einem Besitzer bestätigt: Akku, Putzdauer (eingestellt und live), putzt oder bereit, Andruck-Warnung, Firmware; schaltet 30-Sekunden-Signal, Hochfrequenz, Flugmodus und die Pro-Funktionen und stellt die Putzdauer, so wie die offizielle App.</li>
+<li><b>Laifen Wave Pro (LFTB02)</b> – experimentell, Lesen von einem Besitzer bestätigt: Akku, Putzdauer (eingestellt und live), putzt oder bereit, Andruck-Warnung, Firmware; schaltet 30-Sekunden-Signal, Hochfrequenz, Flugmodus und die Pro-Funktionen und stellt Putzdauer und Modi, so wie die offizielle App.</li>
 <li><b>Laifen Wave SE (LFTB01-SE)</b> – experimentell, hört nur mit: Akku, Modi, Putzdauer, putzt oder bereit, 30-Sekunden-Signal, Hochfrequenz, Flugmodus.</li>
 <li><b>Laifen Kids TC51 (LFTB01-C)</b> – experimentell, hört nur mit: Akku, Putzdauer, putzt oder bereit, Kindersicherung, 30-Sekunden-Signal, Hochfrequenz, Flugmodus und mehr.</li>
 <li><b>Philips Sonicare</b> (klassische Modelle wie DiamondClean, Prestige, ExpertClean, Kids) – experimentell. An einer echten DiamondClean 9000 bestätigt: Akku, Zustand, Modus, Intensität, Putzzeit und Bürstenkopf-Verschleiss. Neu und noch ungetestet: Modellnummer, Firmware, Putzverlauf, Andruck-Warnung, Uhr der Bürste stellen sowie Modus und Intensität umstellen.</li>
@@ -17,7 +17,7 @@
 <p><b>Ehrlich in allem</b></p>
 <ul>
 <li>Eine Einstellung gilt erst als gespeichert, wenn die Bürste den neuen Wert selbst meldet.</li>
-<li>Experimentelle Treiber lesen nur und verändern nie etwas an deiner Bürste – ausser bei Philips Sonicare, wo Bürstli auch Modus und Intensität umstellt und die Uhr der Bürste stellt, bei der Laifen Wave Pro, wo es Einstellungen schaltet und die Putzdauer stellt, und bei Oral-B, wo es Modi, Bereichs-Timer, Ringfarbe, Bürstenkopf-Erinnerung und Licht ändert und die Uhr stellt, so wie die offiziellen Apps.</li>
+<li>Experimentelle Treiber lesen nur und verändern nie etwas an deiner Bürste – ausser bei Philips Sonicare, wo Bürstli auch Modus und Intensität umstellt und die Uhr der Bürste stellt, bei der Laifen Wave Pro, wo es Einstellungen schaltet und Putzdauer und Modi stellt, und bei Oral-B, wo es Modi, Bereichs-Timer, Ringfarbe, Bürstenkopf-Erinnerung und Licht ändert und die Uhr stellt, so wie die offiziellen Apps.</li>
 <li>„Für Nerds: Protokoll" zeigt jeden Bluetooth-Schritt. Es bleibt auf deinem Handy.</li>
 <li>Geschrieben mit Hilfe eines KI-Assistenten und Schritt für Schritt an einer echten Bürste getestet.</li>
 </ul>

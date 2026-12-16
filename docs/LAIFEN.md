@@ -5,7 +5,7 @@
 | Model | Bluetooth name | Status | Shows |
 |---|---|---|---|
 | Wave (LFTB01) | `LFTB01-…` except `-SE`, `-C` | ✅ tested on a real LFTB01-P | battery, modes, edit and switch modes, brushing time, 30-second nudge, high frequency ([the hidden fourth mode](#the-hidden-fourth-mode)), start/stop, flight mode, firmware version |
-| Wave Pro (LFTB02) | `LFTB02-S-…` | 🧪 experimental; reading confirmed by an owner's reports ([#14](https://github.com/damnms/buerstli/issues/14)); **changes settings** (exception to ADR-6, see [writing](#wave-pro-writing)) | battery, firmware, brushing time (set and live), brushing/idle, pressure warning while brushing; switch: 30-second nudge, high frequency, flight mode, deep clean, anti-splash, ramp-up, spin dry, pressure warning, bristle protection; set: brushing time; shown only: lift to wake |
+| Wave Pro (LFTB02) | `LFTB02-S-…` | 🧪 experimental; reading confirmed by an owner's reports ([#14](https://github.com/damnms/buerstli/issues/14)); **changes settings** (exception to ADR-6, see [writing](#wave-pro-writing)) | battery, firmware, brushing time (set and live), brushing/idle, pressure warning while brushing; switch: 30-second nudge, high frequency, flight mode, deep clean, anti-splash, ramp-up, spin dry, pressure warning, bristle protection; set: brushing time, the modes' values (amplitude, angle, speed), active mode; shown only: lift to wake |
 | Wave SE (LFTB01-SE) | `LFTB01-SE…` | 🧪 experimental, connects and listens, writes nothing | battery, modes, brushing time, brushing/idle, 30-second nudge, high frequency, flight mode (shown) |
 | Kids TC51 (LFTB01-C) | `LFTB01-C…` | 🧪 experimental, connects and listens, writes nothing; its charging base (`TC51BB…`) is left alone | battery, brushing time, brushing/idle, child lock, 30-second nudge, high frequency, flight mode, ramp-up, spin dry, pressure warning (shown) |
 
@@ -142,17 +142,39 @@ interoperability; the log tag is `TbDataCommandManager`), in the long frame with
 | `0x020B` | on, threshold (16 bit BE), one byte | pressure warning (26–29) – Bürstli sends bytes 27–29 back as reported, only on/off changes |
 | `0x0213` | `01`/`00` | bristle protection (30) |
 | `0x0200` | mode, seconds (16 bit BE) | brushing time (4–11), sent once per mode like the app; 60–300 s in 30 s steps |
+| `0x0109` | mode, amplitude, angle, speed | a mode's values, 1–10 each – the app's mode screen (`Tb92ModeActivity`) sends its three sliders unchanged; read back from the mode table |
+| `0x0109` | mode | makes the mode active (status byte 0) |
+
+**Mode table.** The modes' values aren't in the status; the app asks for them with a read,
+`AA 41 09 00 00 00 E2`, and so does Bürstli, on connecting and after a change. The answer
+(command `0x0109`, parsed in the app by `k3.l.g` into `g3.k`) has 44 bytes on the Wave Pro:
+
+| Bytes | |
+|---|---|
+| 0 | active mode |
+| 1 | (read by the app as "high frequency on") |
+| 2–4 | high frequency (mode 3): amplitude, angle, speed |
+| 5 · 6–9 · 10–13 · 14–17 | soft: zones on · all teeth (index 0) · sides (4) · chewing surfaces (5) |
+| 18 · 19–22 · 23–26 · 27–30 | gum care: zones on · (1) · (6) · (7) |
+| 31 · 32–35 · 36–39 · 40–43 | powerful: zones on · (2) · (8) · (9) |
+
+Each entry is index, amplitude, angle, speed – the same as the write. Bürstli shows modes 0–3 as
+modes 1–4 (4 high frequency, only while it is on), with amplitude as strength and angle as range.
+A 19-byte form (no zones, no high frequency, but orthodontics and interdental) belongs to another
+model. **Not used yet: the zones.** The app writes entries 4–9 the same way and switches a mode's
+zones with `0x0217` (mode, on/off); what "zones on" does on the brush, and so how to label it, is
+not clear from the app alone.
 
 Not written: **lift to wake** (32–33). Its command `0x0208` has two bytes, but the one place
 in the app that sends it couldn't be tied to the switch for certain. Also in the app, not used:
-`0x0109` mode (1 byte: select, 4 bytes: mode values), `0x0108` power, `0x0216`, `0x0217`
-("zoned seismic sweep", with a number), `0x021C`, `0x021D`, `0x0201`, `0x0223`, `0x02B4`, `0x02BD`,
-`0x02BF`; reads: `AA 41 09 …` (modes table), `AA 41 0B …`.
+`0x0108` power, `0x0216`, `0x0217` (a mode's zones, see above), `0x021C`, `0x021D`, `0x0201`,
+`0x0223`, `0x02B4`, `0x02BD`, `0x02BF`; reads: `AA 41 0B …`.
 
 ## To check on a real brush
 
 1. **Wave Pro:** do the switches and the brushing time change on the brush, and does the next
-   status say so? Is the pressure warning in Bürstli in step with the brush's own?
+   status say so? Is the pressure warning in Bürstli in step with the brush's own? Do the modes
+   in Bürstli match the official app's, and does changing one change how the brush moves?
 2. **Wave SE:** does it send its status on its own at all? If not, the screen stays empty – and a
    report shows what it sends instead.
 3. **Kids TC51:** do battery, brushing time, child lock and the switches match what the official

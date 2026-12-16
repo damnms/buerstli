@@ -6,6 +6,10 @@ All notable changes to Bürstli are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Laifen Wave Pro: the modes – strength, range and speed of each, as the official app sets
+  them – shown, changed and used, each change read back from the brush.
+
 ## [0.21.0] - 2026-12-16
 
 ### Added

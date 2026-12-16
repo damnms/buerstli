@@ -25,7 +25,7 @@ Bluetooth, and that's it — the app doesn't even have the permission to access 
 | Brand | Model | Status | What you see |
 |---|---|---|---|
 | [Laifen](docs/LAIFEN.md) | Wave (LFTB01) | ✅ tested | battery, modes, brushing time, start/stop, the [hidden fourth mode](docs/LAIFEN.md#the-hidden-fourth-mode) – and you can change them |
-| | Wave Pro | 🧪 experimental ³ | battery, brushing time, brushing/idle, pressure warning; changing settings and brushing time |
+| | Wave Pro | 🧪 experimental ³ | battery, brushing time, brushing/idle, pressure warning; changing settings, brushing time and modes |
 | | Wave SE, Kids TC51 | 🧪 experimental | battery, brushing time, brushing/idle, settings |
 | [Oclean](docs/OCLEAN.md) | X series (X, X Pro, X Ultra, X Pro Elite, …), Z1 | 🧪 experimental | battery, brushing history, score |
 | | other Oclean models | 🧪 experimental | model, battery |
@@ -47,7 +47,7 @@ Everything each brush shows, its Bluetooth name and what is still untested: foll
 research verified on real brushes, or from what the official app does, not yet tried with Bürstli.
 Experimental drivers only read – except Philips Sonicare, where Bürstli also switches mode and
 intensity and sets the clock, as the official app does ([details](docs/SONICARE.md#writing)), and
-the Laifen Wave Pro, where it switches settings and sets the brushing time
+the Laifen Wave Pro, where it switches settings and sets the brushing time and the modes
 ([details](docs/LAIFEN.md#wave-pro-writing)), and Oral-B, where it changes the modes on the
 button, the area timer, the ring colour, the brush head reminder and the lights and sets the clock
 ([details](docs/ORAL-B.md#writing)).
@@ -88,8 +88,8 @@ messenger, e-mail or as a [GitHub issue](../../issues/new?template=new-brush.yml
 
 What a report would settle, per brand:
 
-- **Laifen Wave Pro:** reading is confirmed – thanks! Do switching the settings and the brushing
-  time work on the brush? **Wave SE, Kids TC51:** does the screen fill, and does it match the
+- **Laifen Wave Pro:** reading and switching the settings are confirmed – thanks! New: do the
+  modes in Bürstli match the official app's, and does changing one change the brush? **Wave SE, Kids TC51:** does the screen fill, and does it match the
   official app? [What to check](docs/LAIFEN.md#to-check-on-a-real-brush)
 - **Oclean:** model and battery for every Oclean, the brushing history for the X series and the Z1.
   Bürstli only asks for the data; it never sends the command the app deletes the history with.

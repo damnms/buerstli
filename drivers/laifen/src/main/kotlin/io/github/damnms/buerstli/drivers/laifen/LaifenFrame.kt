@@ -40,6 +40,19 @@ class LaifenFrame(
             return body + cs.toByte()
         }
 
+        /**
+         * A read request: like [write], function 1, no payload. The vendor app asks the Wave Pro
+         * for its mode table this way: `AA 41 09 00 00 00 xor`.
+         */
+        fun read(command: Int): ByteArray {
+            require(command in 0..0x3FFF) { "command $command" }
+            val word = 0x4000 or command
+            val body = byteArrayOf(0xAA.toByte(), (word shr 8).toByte(), word.toByte(), 0x00, 0x00, 0x00)
+            var cs = 0
+            for (b in body) cs = cs xor (b.toInt() and 0xFF)
+            return body + cs.toByte()
+        }
+
         fun decode(data: ByteArray): LaifenFrame? {
             if (data.size < HEADER + 1) return null
             val u = IntArray(data.size) { data[it].toInt() and 0xFF }
