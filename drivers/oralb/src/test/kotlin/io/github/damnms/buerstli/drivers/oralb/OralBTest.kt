@@ -15,6 +15,7 @@ import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertEquals
 import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
@@ -536,7 +537,62 @@ class OralBTest {
         override suspend fun enableNotifications(characteristic: UUID) {}
     }
 
-    private fun io6() = OralBPassiveDriver.open(NoLink).apply { onAdvertisement(ad(standby)) }
+    /** The real iO6 from #15: byte 9 = 04. */
+    private val io6Standby = "08-36-52-02-00-00-00-05-00-04-04"
+    private fun io6() = OralBPassiveDriver.open(NoLink).apply { onAdvertisement(ad(io6Standby)) }
+
+    @Test
+    fun `the modes on offer are the official app's list for the iO series`() {
+        fun choices(s: String) = OralBCodec.modeChoices(hex(s))
+        val five = listOf(ModeName.DAILY_CLEAN, ModeName.SENSITIVE, ModeName.GUM_CARE, ModeName.WHITEN, ModeName.INTENSE)
+        assertEquals(five, choices(io6Standby))
+        assertEquals(five, choices("09-34-52-02-00-00-00-00-00-06-04")) // iO4
+        assertEquals(five, choices("08-36-52-02-00-00-00-00-00-63-04")) // undefined series
+        assertEquals(five + ModeName.SUPER_SENSITIVE, choices("08-36-52-02-00-00-00-00-00-02-04")) // iO8
+        assertEquals(five + ModeName.SUPER_SENSITIVE + ModeName.TONGUE_CARE, choices("08-36-52-02-00-00-00-00-00-01-04")) // iO9
+        assertEquals(five + ModeName.SUPER_SENSITIVE + ModeName.TONGUE_CARE, choices("08-36-52-02-00-00-00-00-00-10-04")) // iO10
+        assertNull(choices("06-32-6B-02-72-00-00-01-01-01-04")) // no series before protocol 8
+        assertNull(choices("08-20-52-02-00-00-00-05-00-04-04")) // a Genius
+    }
+
+    @Test
+    fun `a mode taken out can be put back after reconnecting`() = runTest {
+        val link = FakeIO6()
+        val first = io6()
+        first.poll(link)
+        val fourModes = listOf(ModeName.DAILY_CLEAN, ModeName.SENSITIVE, ModeName.WHITEN, ModeName.GUM_CARE)
+        val r = async { first.execute(BrushCommand.SetModeCycle(fourModes)) }
+        runCurrent()
+        first.poll(link)
+        assertEquals(CommandResult.Confirmed, r.await())
+
+        val again = io6() // Bürstli reconnects: a new session, the brush keeps the four modes
+        again.poll(link)
+        assertEquals(fourModes, again.state.value.modeCycle)
+        assertTrue(ModeName.INTENSE in again.state.value.modeCycleChoices!!)
+        val back = async { again.execute(BrushCommand.SetModeCycle(fourModes + ModeName.INTENSE)) }
+        runCurrent()
+        again.poll(link)
+        assertEquals(CommandResult.Confirmed, back.await())
+        assertEquals(OralBCodec.MODE_CYCLE to "00-01-03-02-04-07-07-07", link.written.last())
+    }
+
+    @Test
+    fun `without the app's list the modes are not offered`() = runTest {
+        val session = OralBPassiveDriver.open(NoLink).apply { onAdvertisement(ad("08-20-52-02-00-00-00-05-00-04-04")) }
+        session.poll(FakeIO6())
+        assertNotNull(session.state.value.modeCycle)
+        assertNull(session.state.value.modeCycleChoices)
+        assertEquals(CommandResult.Unsupported, session.execute(BrushCommand.SetModeCycle(listOf(ModeName.DAILY_CLEAN))))
+    }
+
+    @Test
+    fun `modes the brush doesn't have are refused`() = runTest {
+        val session = io6()
+        session.poll(FakeIO6())
+        assertEquals(CommandResult.Unsupported, session.execute(BrushCommand.SetModeCycle(listOf(ModeName.TONGUE_CARE))))
+        assertFalse(session.hasPendingCommands)
+    }
 
     @Test
     fun `the short connection reads the settings and sets the clock`() = runTest {

@@ -6,6 +6,10 @@ All notable changes to Bürstli are documented here. The format follows
 
 ## [Unreleased]
 
+### Fixed
+- Oral-B: a mode taken off the button can be put back after reconnecting. Bürstli now offers
+  the modes the official app offers for your iO series.
+
 ## [0.20.0] - 2026-12-15
 
 ### Added

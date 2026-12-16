@@ -174,8 +174,9 @@ reads every setting back (ADR-2):
 - the **clock**, once per listening, where the brush has `FF22`: `26` to `FF21`, then `FF22` and
   `FF23` from the phone's clock and time zone;
 - what the user changes, each as an announcement on `FF21` and the value
-  ([settings](#settings--app-1092)): **modes on the button** (`29`, `FF25`; the choices are every
-  mode seen in the brush's list while Bürstli listens), **area timer** (`2A`, `FF26`; only the
+  ([settings](#settings--app-1092)): **modes on the button** (`29`, `FF25`; the choices are the
+  official app's list for the iO series, see below; without one the modes aren't offered),
+  **area timer** (`2A`, `FF26`; only the
   8-byte form, the same seconds for every area, 10–60 s in steps of 5 – Bürstli's choice),
   **ring colour** (`2F`, `FF2B`, then `10 31`), **new brush head** (`31`, `FF2D`: 90 days,
   21,600 s, like the app).
@@ -294,6 +295,13 @@ access key comes first on protocol 7 to 9.
 |---|---|---|---|
 | Clock and time zone | `26` | `FF22`: seconds since 2000-01-01 UTC, 4 bytes LE · `FF23`: UTC offset in quarter hours, 1 byte (hours × 4 + minutes / 15) | written together, from the phone's clock |
 | Modes the button cycles through | `29` | `FF25`: 8 bytes, mode numbers in order, the rest "off" (`07` from protocol 6, `00` before) | the iO6 had `00 01 03 02 04 07 07 07` |
+
+The app doesn't offer the modes the brush happens to have on its button, but a fixed list by iO
+series (`SonosMetadata` variant, the same numbers as byte 9): iO 9 and 10 all seven (daily clean,
+sensitive, gum care, whitening, intense, super sensitive, tongue clean), iO 8 without tongue
+clean, iO 4 to 7 and an undefined series five, without tongue clean and super sensitive; with no
+variant known, none. Bürstli 0.20.0 offered the modes it had seen on the button instead, so a mode
+taken out was gone after reconnecting (iO6, #15); from 0.20.1 it uses the app's list.
 | Sector ("quadrant") timer | `2A` | `FF26`: seconds per sector – 8 bytes, one per sector, unused `FF` (iO6: `1E 1E 1E 1E FF FF FF FF`); some protocols use 16 bytes, two per sector | "custom": the app splits a total time evenly over *n* sectors and spreads the rest; "off" writes the empty pattern (`00 FF …` in the 8-byte form – likely, not traced to the end) |
 | Brushing timer signals | `28` | `FF24`: 1 byte – the app always sets bits 1 and 3; bits 0 and 2 are its two switches (fields "vibrate all signals" / "flashing all signals", which bit is which not traced) | after a reset `0F`. The iO6 has no `FF24` |
 | Light ring colour | `2F` | `FF2B`: red, green, blue, identifier; then Control `10 31` | own colour off: `10 30`, on: `10 31`. Only where `Brush.hasSmartRing()`: all iO ids above and Genius D701/D706, Smart D700. The iO6 had `FF 64 00 00` |

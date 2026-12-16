@@ -284,6 +284,29 @@ object OralBCodec {
         )
     }
 
+    /**
+     * The modes the official app offers for the button, by iO series (byte 9 from protocol 8 on):
+     * iO 9 and 10 all seven, iO 8 without tongue clean, the others (and an undefined series) without
+     * tongue clean and super sensitive. Null where the app has no list for the brush.
+     */
+    fun modeChoices(data: ByteArray): List<ModeName>? {
+        val protocol = protocol(data) ?: return null
+        if (protocol < SERIES_PROTOCOL || data.size < 10) return null
+        val model = models[data[1].toInt() and 0xFF]
+        if (model != null && model.family != Family.IO) return null
+        return when (ioSeries[data[9].toInt() and 0xFF]) {
+            9, 10 -> ioChoices
+            8 -> ioChoices - ModeName.TONGUE_CARE
+            else -> ioChoices - ModeName.TONGUE_CARE - ModeName.SUPER_SENSITIVE
+        }
+    }
+
+    /** In the official app's order. */
+    private val ioChoices = listOf(
+        ModeName.DAILY_CLEAN, ModeName.SENSITIVE, ModeName.GUM_CARE, ModeName.WHITEN, ModeName.INTENSE,
+        ModeName.SUPER_SENSITIVE, ModeName.TONGUE_CARE,
+    )
+
     private fun modelName(protocol: Int, model: Model?, u: IntArray): String? {
         val mayNameSeries = model == null || model.family == Family.IO
         val series = if (protocol >= SERIES_PROTOCOL && u.size >= 10 && mayNameSeries) ioSeries[u[9]] else null

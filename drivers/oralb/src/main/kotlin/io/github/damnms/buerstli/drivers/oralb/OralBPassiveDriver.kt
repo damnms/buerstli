@@ -68,6 +68,8 @@ private class OralBSession : BrushSession {
     private var brushHeadTried = false
     private var settingsTried = false
     private var clockTried = false
+    /** The modes the official app offers for this brush; without them Bürstli doesn't change the modes. */
+    private var appChoices: List<ModeName>? = null
     /** Areas of the sector timer as the brush reported them. */
     private var sectorAreas: Int? = null
     @Volatile private var brushHeadArrived: CompletableDeferred<Unit>? = null
@@ -89,13 +91,14 @@ private class OralBSession : BrushSession {
         val data = advertisement.manufacturerData[OralBCodec.MANUFACTURER_ID] ?: return
         val decoded = OralBCodec.decode(data) ?: return
         protocol = OralBCodec.protocol(data)
+        OralBCodec.modeChoices(data)?.let { appChoices = it }
         val known = _state.value
         _state.value = decoded.copy(
             batteryPercent = known.batteryPercent,
             history = known.history,
             brushHeadLeft = known.brushHeadLeft,
             modeCycle = known.modeCycle,
-            modeCycleChoices = known.modeCycleChoices,
+            modeCycleChoices = choices(known.modeCycle),
             sectorSeconds = known.sectorSeconds,
             ringColor = known.ringColor,
         )
@@ -180,6 +183,7 @@ private class OralBSession : BrushSession {
         return when (command) {
             is BrushCommand.SetModeCycle -> when {
                 s.modeCycle == null -> CommandResult.Unsupported
+                s.modeCycleChoices?.containsAll(command.modes) != true -> CommandResult.Unsupported
                 OralBCodec.encodeModeCycle(p, command.modes) == null -> CommandResult.Unsupported
                 else -> null
             }
@@ -277,9 +281,17 @@ private class OralBSession : BrushSession {
 
     /** The choices are every mode seen in the brush's cycle, so a removed one can come back. */
     private fun showModeCycle(modes: List<ModeName>) {
-        _state.update { s ->
-            s.copy(modeCycle = modes, modeCycleChoices = ((s.modeCycleChoices ?: emptyList()) + modes).distinct())
-        }
+        _state.update { it.copy(modeCycle = modes, modeCycleChoices = choices(modes)) }
+    }
+
+    /**
+     * What the user may put on the button: the app's list for the brush, plus whatever is on it now.
+     * Without the app's list nothing: a mode taken out could never be put back
+     * once Bürstli reconnects (seen on an iO6, 0.20.0).
+     */
+    private fun choices(cycle: List<ModeName>?): List<ModeName>? {
+        val app = appChoices ?: return null
+        return (app + (cycle ?: emptyList())).distinct()
     }
 
     /** Shown only while every area has the same time; that's the one value Bürstli offers. */
