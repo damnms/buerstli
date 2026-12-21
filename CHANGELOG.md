@@ -9,6 +9,8 @@ All notable changes to Bürstli are documented here. The format follows
 ### Changed
 - Oral-B: Bürstli understands the brush's live pressure (too low, fine, too high, as its ring
   shows it). Shown once connecting while brushing is confirmed to work.
+- Built with Compose 1.13 and Material 3 1.5; the sliders use its current API, nothing changes
+  on screen.
 
 ## [0.22.0] - 2026-12-16
 

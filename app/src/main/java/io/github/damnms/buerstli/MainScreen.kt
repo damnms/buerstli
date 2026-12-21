@@ -32,6 +32,7 @@ import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.OutlinedButton
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderState
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Switch as SwitchControl
 import androidx.compose.material3.Text
@@ -42,6 +43,7 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import android.content.ClipData
+import androidx.compose.runtime.remember
 import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.platform.LocalClipboard
 import androidx.compose.ui.platform.LocalUriHandler
@@ -429,7 +431,7 @@ private fun ModeCard(
             spec.parameters.filter { it.kind != ParameterKind.INTENSITY || shown[it.kind] != null }.forEach { p ->
                 val value = shown[p.kind] ?: p.range.first
                 Text("${stringResource(labelOf(p.kind))}: ${valueLabel(p.kind, value)}", style = MaterialTheme.typography.bodyMedium)
-                Slider(
+                ValueSlider(
                     value = value.toFloat(),
                     onValueChange = { actions.edit(spec.index, p.kind, it.roundToInt()) },
                     valueRange = p.range.first.toFloat()..p.range.last.toFloat(),
@@ -474,7 +476,7 @@ private fun DurationCard(
             style = MaterialTheme.typography.headlineSmall,
             fontWeight = FontWeight.Bold,
         )
-        Slider(
+        ValueSlider(
             value = shown.toFloat(),
             onValueChange = {
                 val snapped = spec.seconds.first +
@@ -576,7 +578,7 @@ private fun OtherSettings(
                 style = MaterialTheme.typography.headlineSmall,
                 fontWeight = FontWeight.Bold,
             )
-            Slider(
+            ValueSlider(
                 value = shown.toFloat().coerceIn(spec.seconds.first.toFloat(), spec.seconds.last.toFloat()),
                 onValueChange = {
                     val snapped = spec.seconds.first +
@@ -1043,4 +1045,22 @@ private fun Footer() {
         )
         Text(stringResource(R.string.footer_legal), style = MaterialTheme.typography.bodySmall)
     }
+}
+
+/**
+ * A slider whose value comes from outside (a draft or what the brush reports), as the old
+ * `Slider(value, …)` did it: one remembered state per range, set to [value] on every composition.
+ * Material3 1.5 deprecated that overload in favour of the one taking a [SliderState].
+ */
+@Composable
+private fun ValueSlider(
+    value: Float,
+    onValueChange: (Float) -> Unit,
+    valueRange: ClosedFloatingPointRange<Float>,
+    steps: Int,
+    enabled: Boolean,
+) {
+    val state = remember(steps, valueRange) { SliderState(value, steps, valueRange) }
+    state.value = value
+    Slider(state = state, onValueChange = onValueChange, enabled = enabled)
 }
