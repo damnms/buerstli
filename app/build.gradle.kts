@@ -11,7 +11,11 @@ val keystorePath: String? = System.getenv("BUERSTLI_KEYSTORE")
 
 android {
     namespace = "io.github.damnms.buerstli"
-    compileSdk = 37
+    compileSdk {
+        version = release(37) {
+            minorApiLevel = 1
+        }
+    }
 
     defaultConfig {
         applicationId = "io.github.damnms.buerstli"
