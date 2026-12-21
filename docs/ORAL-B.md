@@ -136,6 +136,29 @@ The app also reads low pressure, pressure events, average and maximum pressure a
 protocol 8, tongue time; Bürstli doesn't show those. The brush's clock is set by the official app;
 before 2015 Bürstli assumes it never was and shows no date.
 
+## Live pressure (`FF0B`)
+
+From the official app 10.9.2 (`ep1.N` → `PressureDataWithMotor`), checked against an nRF
+Connect log of an iO6 pushed to red and let go (#16). Notifies about every 50 ms while brushing;
+10 bytes, 16 bit values little-endian:
+
+| Bytes | |
+|---|---|
+| 0 | the brush's own state: `00` too low (white), `01` fine (green), `02` too high (red) |
+| 1–2 | timestamp |
+| 3–4 | force, signed (unit not known; the session statistics count in 100 mN) |
+| 5–6 | motor angle in 1/100 °: 28.00 normally, 20.00 while too high (the brush backs off) |
+| 7–8 | motor target value |
+| 9 | identifier |
+
+In the log the state follows the force with the brush's own thresholds and some hysteresis:
+`01` from about 830 up, `02` from about 2700, back to `01` and `00` when let go. Depending on the
+brush type the app reads a second 10-byte form instead (`PressureData`: two timestamped force
+records; which types, not traced); not seen on a brush yet. Bürstli decodes it
+(`OralBCodec.livePressure`) but doesn't connect while brushing yet: in the same log a connection
+made while the brush was running streamed, one made before switching it on was dropped by the
+brush 2 s after subscribing – to be confirmed by the owner.
+
 ## Access control – app, seen on a real iO6
 
 Right after connecting, the app writes `4D 47 53` (ASCII "MGS") to `FF10` ("access control"), for
@@ -203,7 +226,8 @@ in [#15](https://github.com/damnms/buerstli/issues/15):
 - **State 9 is a pause** (the app is right, not oralb-ble): pressing the power button during
   brushing gives 9, and brushing continues the same session.
 - Pressure: the advertisement only says "too high" (bit 7), confirmed; the brush's white (too
-  low) and green (fine) aren't in it.
+  low) and green (fine) aren't in it. They are in `FF0B` ([live pressure](#live-pressure-ff0b)),
+  but only over a connection while brushing.
 - The short connection works; reading `FF05` too (byte 0 & `0x7F` = level, e.g. `0x39` = 57 %).
   Writing `02 00` to `FF21` failed with GATT status 8 → [access control](#access-control). The
   brush ends an idle connection itself after about 30 s.
@@ -219,6 +243,8 @@ in [#15](https://github.com/damnms/buerstli/issues/15):
 
 ## To check on a real brush
 
+- Live pressure: does a connection made while the brush is already running last, and does one
+  made before switching it on always drop? That decides whether Bürstli can show white/green/red.
 - The settings of 0.21.0: area timer off and on again, brush head age (does the Oral-B app show
   the new days?), the light while charging, the brush's own colours again.
 - Does the history match the official app's (sessions, times, modes)? Are the session times

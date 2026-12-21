@@ -549,6 +549,30 @@ class OralBTest {
         override suspend fun enableNotifications(characteristic: UUID) {}
     }
 
+    @Test
+    fun `live pressure as an iO6 sent it while being pushed and let go`() {
+        fun p(s: String) = OralBCodec.livePressure(hex(s))!!
+        // Lines from the nRF Connect log in #16, in order.
+        val start = p("00-9C-08-30-F8-F0-0A-08-17-38")
+        assertEquals(OralBCodec.PressureState.TOO_LOW, start.state)
+        assertEquals(-2000, start.force) // a signed 16 bit value, not a signed byte 4
+        assertEquals(0x089C, start.timestamp)
+        assertEquals(28.0, start.motorAngle, 0.001)
+        assertEquals(OralBCodec.PressureState.TOO_LOW, p("00-54-0F-19-03-F0-0A-08-17-38").state) // 793
+        val fine = p("01-7C-0F-08-04-F0-0A-08-17-38")
+        assertEquals(OralBCodec.PressureState.FINE, fine.state)
+        assertEquals(1032, fine.force)
+        val high = p("02-34-11-9B-0F-D0-07-4C-0F-38")
+        assertEquals(OralBCodec.PressureState.TOO_HIGH, high.state)
+        assertEquals(3995, high.force)
+        assertEquals(20.0, high.motorAngle, 0.001) // the brush backs off
+        assertEquals(OralBCodec.PressureState.FINE, p("01-4C-12-47-09-F0-0A-08-17-38").state) // letting go
+        assertEquals(OralBCodec.PressureState.TOO_LOW, p("00-EC-12-E0-02-F0-0A-08-17-38").state)
+        // Other lengths or an unknown state: nothing.
+        assertNull(OralBCodec.livePressure(hex("00-9C-08-30-F8")))
+        assertNull(OralBCodec.livePressure(hex("03-9C-08-30-F8-F0-0A-08-17-38")))
+    }
+
     /** The real iO6 from #15: byte 9 = 04. */
     private val io6Standby = "08-36-52-02-00-00-00-05-00-04-04"
     private fun io6() = OralBPassiveDriver.open(NoLink).apply { onAdvertisement(ad(io6Standby)) }

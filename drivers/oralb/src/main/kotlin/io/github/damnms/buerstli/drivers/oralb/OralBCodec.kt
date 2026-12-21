@@ -68,6 +68,37 @@ object OralBCodec {
         return BrushHeadLeft(days = u[1] or (u[2] shl 8), brushingSeconds = u[3] or (u[4] shl 8))
     }
 
+    /** Live pressure; notifies about every 50 ms, but only over a connection while brushing. */
+    val PRESSURE: UUID = uuid("ff0b")
+
+    /** What the brush's own pressure ring shows. */
+    enum class PressureState { TOO_LOW, FINE, TOO_HIGH }
+
+    /**
+     * One [PRESSURE] notification. [force] is the brush's raw force value (unit not known; the
+     * app's session statistics count in 100 mN); [motorAngle] in degrees – an iO6 showed 28.00
+     * normally and 20.00 while the pressure was too high, the brush backs off.
+     */
+    data class LivePressure(val state: PressureState, val timestamp: Int, val force: Int, val motorAngle: Double)
+
+    /**
+     * [PRESSURE] as the official app 10.9.2 reads it (`PressureDataWithMotor`), checked against an
+     * iO6 log (#16): 0 state (00 too low, 01 fine, 02 too high – the brush's own thresholds),
+     * 1-2 timestamp, 3-4 force (signed), 5-6 motor angle in 1/100 °, 7-8 motor target, 9 an
+     * identifier; 16 bit values little-endian. Null for anything else.
+     */
+    fun livePressure(value: ByteArray): LivePressure? {
+        if (value.size != 10) return null
+        val state = PressureState.entries.getOrNull(value[0].toInt() and 0xFF) ?: return null
+        fun u16(i: Int) = (value[i].toInt() and 0xFF) or ((value[i + 1].toInt() and 0xFF) shl 8)
+        return LivePressure(
+            state = state,
+            timestamp = u16(1),
+            force = u16(3).toShort().toInt(),
+            motorAngle = u16(5) / 100.0,
+        )
+    }
+
     // --- settings: what the official app 10.9.2 writes, see docs/ORAL-B.md#settings--app-1092 ---
 
     val CLOCK: UUID = uuid("ff22")

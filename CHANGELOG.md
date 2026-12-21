@@ -6,6 +6,10 @@ All notable changes to Bürstli are documented here. The format follows
 
 ## [Unreleased]
 
+### Changed
+- Oral-B: Bürstli understands the brush's live pressure (too low, fine, too high, as its ring
+  shows it). Shown once connecting while brushing is confirmed to work.
+
 ## [0.22.0] - 2026-12-16
 
 ### Added
