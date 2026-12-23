@@ -6,6 +6,8 @@ All notable changes to Bürstli are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.24.0] - 2026-12-23
+
 ### Added
 - Xiaomi MES613: with its bindkey (optional), Bürstli reads the battery level just by listening,
   without a login – confirmed by El3ctro99, thanks! Whatever else the brush broadcasts goes into
