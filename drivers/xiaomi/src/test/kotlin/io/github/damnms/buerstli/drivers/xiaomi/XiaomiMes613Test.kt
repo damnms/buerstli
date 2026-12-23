@@ -352,6 +352,122 @@ class XiaomiMes613Test {
         assertTrue(s.wantsPoll)
     }
 
+    // --- listening with the bindkey ---
+
+    private val bindkey = ByteArray(16) { (0x40 + it).toByte() } // made up
+
+    /**
+     * Built: a frame like the real one from issue #17 (same frame control, product id and counters,
+     * address bytes as zeros), encrypted with the made-up key.
+     */
+    private fun broadcast(plain: String, counter: Int = 0xA2, key: ByteArray = bindkey): Advertisement {
+        val header = hex("5859277B") + MiParcels.bytes(counter) + hex("0000004CE000")
+        val extended = hex("040000")
+        val nonce = header.copyOfRange(5, 11) + header.copyOfRange(2, 5) + extended
+        val sealed = AesCcm.encrypt(key, nonce, byteArrayOf(0x11), hex(plain), 4)
+        val frame = header + sealed.copyOf(sealed.size - 4) + extended + sealed.copyOfRange(sealed.size - 4, sealed.size)
+        return Advertisement("xiaomi.toothbrush.24peu", serviceData = mapOf(MiBeaconCodec.SERVICE to frame))
+    }
+
+    /** The real encrypted frame from issue #17, the masked address bytes as zeros. */
+    private val realBroadcast = "58-59-27-7B-A2-00-00-00-4C-E0-00-70-E0-7B-43-04-00-00-EE-E9-46-9E"
+
+    @Test
+    fun `the real encrypted frame is taken apart as expected`() {
+        val beacon = MiBeaconCodec.parse(hex(realBroadcast))!!
+        assertEquals(0x7B27, beacon.productId)
+        assertEquals(0xA2, beacon.frameCounter)
+        assertTrue(beacon.encrypted)
+        assertEquals(5, beacon.version)
+        assertEquals(11, beacon.objectsStart) // then 4 bytes of data, 3 of counter, 4 of tag
+        assertEquals("MiBeacon V5, product 0x7B27, encrypted, bound, standard auth", describeMiBeacon(hex(realBroadcast)))
+    }
+
+    @Test
+    fun `with the bindkey, what the brush broadcasts goes into the log, known or not`() {
+        val s = session()
+        assertEquals(KeyStatus.MISSING, s.state.value.optionalKeyStatus)
+        s.setOptionalKey(bindkey)
+        assertNull(s.state.value.optionalKeyStatus) // nothing encrypted heard yet
+        s.takeNotes()
+        s.onAdvertisement(broadcast("034C0107"))
+        assertEquals(KeyStatus.OK, s.state.value.optionalKeyStatus)
+        assertEquals(listOf("decrypted: object 0x4C03 = 07 (unknown)"), s.takeNotes())
+        s.onAdvertisement(broadcast("034C0107")) // repeated
+        assertTrue(s.takeNotes().isEmpty())
+        s.onAdvertisement(broadcast("034C0108", counter = 0xA3))
+        assertEquals(listOf("decrypted: object 0x4C03 = 08 (unknown)"), s.takeNotes())
+    }
+
+    @Test
+    fun `what Bürstli knows from other Xiaomi brushes is shown`() {
+        val s = session()
+        s.setOptionalKey(bindkey)
+        s.onAdvertisement(broadcast("0A100137"))
+        assertEquals(55, s.state.value.batteryPercent)
+        s.onAdvertisement(broadcast("0330020000", counter = 0xA3))
+        assertEquals(Activity.BRUSHING, s.state.value.activity)
+        assertEquals(55, s.state.value.batteryPercent)
+    }
+
+    @Test
+    fun `the bindkey works without the token, and the token without the bindkey`() {
+        val s = session(key = null)
+        s.setOptionalKey(bindkey)
+        s.onAdvertisement(broadcast("0A100137"))
+        assertEquals(55, s.state.value.batteryPercent)
+        assertEquals(KeyStatus.MISSING, s.state.value.keyStatus)
+        assertFalse(s.wantsPoll)
+        s.setOptionalKey(null)
+        s.setKey(token)
+        assertEquals(KeyStatus.MISSING, s.state.value.optionalKeyStatus)
+        s.onAdvertisement(advertisement)
+        assertTrue(s.wantsPoll)
+    }
+
+    @Test
+    fun `a wrong bindkey says so and leaves the token alone`() {
+        val s = session()
+        s.setOptionalKey(ByteArray(16))
+        s.onAdvertisement(ad(realBroadcast))
+        assertEquals(KeyStatus.WRONG, s.state.value.optionalKeyStatus)
+        assertNull(s.state.value.keyStatus)
+        s.onAdvertisement(advertisement)
+        assertTrue(s.wantsPoll)
+    }
+
+    @Test
+    fun `a bindkey entered after brushing is tried on the last frame at once`() {
+        val s = session()
+        s.onAdvertisement(broadcast("0A100137"))
+        assertEquals(KeyStatus.MISSING, s.state.value.optionalKeyStatus)
+        s.setOptionalKey(bindkey)
+        assertEquals(KeyStatus.OK, s.state.value.optionalKeyStatus)
+        assertEquals(55, s.state.value.batteryPercent)
+    }
+
+    @Test
+    fun `Bürstli doesn't connect while the brush broadcasts something`() {
+        val s = session()
+        assertTrue(s.wantsPoll)
+        s.onAdvertisement(ad(realBroadcast))
+        assertFalse(s.wantsPoll)
+        s.onAdvertisement(advertisement)
+        assertTrue(s.wantsPoll)
+    }
+
+    @Test
+    fun `reading with the token keeps what the bindkey told`() = runTest {
+        val s = session()
+        s.setOptionalKey(bindkey)
+        s.onAdvertisement(broadcast("034C0107"))
+        s.onAdvertisement(advertisement)
+        s.poll(FakeMes613(s, values))
+        assertEquals(72, s.state.value.batteryPercent)
+        assertEquals(KeyStatus.OK, s.state.value.keyStatus)
+        assertEquals(KeyStatus.OK, s.state.value.optionalKeyStatus)
+    }
+
     // --- when to connect ---
 
     @Test
@@ -394,6 +510,8 @@ class XiaomiMes613Test {
         assertFalse(XiaomiMes613Driver.changesBrush)
         assertEquals(12, XiaomiMes613Driver.key.bytes)
         assertEquals(KeyKind.LOGIN, XiaomiMes613Driver.key.kind)
+        assertEquals(16, XiaomiMes613Driver.optionalKey.bytes)
+        assertEquals(KeyKind.BROADCAST, XiaomiMes613Driver.optionalKey.kind)
         assertTrue(XiaomiMes613Driver.recognizes(advertisement))
         assertEquals(CommandResult.Unsupported, session().execute(BrushCommand.ActivateMode(0)))
     }

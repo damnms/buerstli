@@ -9,14 +9,20 @@ import android.content.Context
 class BrushKeys(context: Context) {
     private val prefs = context.applicationContext.getSharedPreferences("brush_keys", Context.MODE_PRIVATE)
 
-    fun load(address: String): ByteArray? = prefs.getString(address.uppercase(), null)?.let { parse(it, it.length / 2) }
+    /** A brush may have two keys: the one it needs, and an optional one. */
+    enum class Slot(internal val suffix: String) { MAIN(""), OPTIONAL(" optional") }
 
-    fun save(address: String, key: ByteArray) {
-        prefs.edit().putString(address.uppercase(), key.joinToString("") { "%02x".format(it.toInt() and 0xFF) }).apply()
+    private fun name(address: String, slot: Slot) = address.uppercase() + slot.suffix
+
+    fun load(address: String, slot: Slot): ByteArray? =
+        prefs.getString(name(address, slot), null)?.let { parse(it, it.length / 2) }
+
+    fun save(address: String, slot: Slot, key: ByteArray) {
+        prefs.edit().putString(name(address, slot), key.joinToString("") { "%02x".format(it.toInt() and 0xFF) }).apply()
     }
 
-    fun remove(address: String) {
-        prefs.edit().remove(address.uppercase()).apply()
+    fun remove(address: String, slot: Slot) {
+        prefs.edit().remove(name(address, slot)).apply()
     }
 
     companion object {

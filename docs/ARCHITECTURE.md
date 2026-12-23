@@ -44,7 +44,7 @@ Rules, enforced by Gradle module boundaries:
 | **Capabilities** | What a model can do; the UI is generated from them. |
 | **Support level** | `VERIFIED` = tested on real hardware, otherwise `EXPERIMENTAL`. |
 | **Known brush** | A brush Bürstli recognizes but has no driver for. |
-| **Key** | A secret the owner enters so Bürstli can read a brush: to decrypt its broadcasts (Xiaomi's bindkey) or to log in to it (Xiaomi's token), see `KeyKind`. Stays on the phone. |
+| **Key** | A secret the owner enters so Bürstli can read a brush: to decrypt its broadcasts (Xiaomi's bindkey) or to log in to it (Xiaomi's token), see `KeyKind`. A driver may have a second, optional one (`optionalKey`). Stays on the phone. |
 | **Capture report** | What Bürstli recorded from a brush, read-only, for building or checking its driver. |
 
 ## Decisions

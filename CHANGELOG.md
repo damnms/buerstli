@@ -6,6 +6,13 @@ All notable changes to Bürstli are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Xiaomi MES613: enter its bindkey (optional), and Bürstli also listens to what the brush broadcasts
+  while brushing. What it says is still being worked out; the log for nerds shows it decrypted.
+
+### Changed
+- The log for nerds keeps more lines and repeats itself less.
+
 ## [0.23.0] - 2026-12-23
 
 ### Added

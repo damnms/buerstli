@@ -18,15 +18,16 @@ import java.util.Locale
 import java.util.UUID
 
 /**
- * A Xiaomi brush that broadcasts nothing but its presence: Bürstli waits for it, connects for a
- * moment, logs in with the token the owner entered, reads once and lets go. It uses the binding
- * the brush already has; nothing here registers, resets or changes anything. See docs/XIAOMI.md.
+ * A Xiaomi brush whose values need a login: Bürstli waits for it, connects for a moment, logs in
+ * with the token the owner entered, reads once and lets go. It uses the binding the brush already
+ * has; nothing here registers, resets or changes anything. With the bindkey, Bürstli also reads
+ * what the brush broadcasts while brushing. Each key works without the other. See docs/XIAOMI.md.
  */
 internal class XiaomiLoginSession(
     private val productIds: Set<Int>,
     private val random: (Int) -> ByteArray = { size -> ByteArray(size).also { SecureRandom().nextBytes(it) } },
 ) : BrushSession {
-    private val _state = MutableStateFlow(BrushState(keyStatus = KeyStatus.MISSING))
+    private val _state = MutableStateFlow(BrushState(keyStatus = KeyStatus.MISSING, optionalKeyStatus = KeyStatus.MISSING))
     override val state: StateFlow<BrushState> = _state.asStateFlow()
 
     private var token: ByteArray? = null
@@ -40,6 +41,7 @@ internal class XiaomiLoginSession(
     @Volatile private var parcels: MiParcels? = null
 
     private val notes = mutableListOf<String>()
+    private val broadcasts = MiBroadcastReader(notes)
     override fun takeNotes(): List<String> = notes.toList().also { notes.clear() }
 
     override suspend fun start() {}
@@ -51,8 +53,12 @@ internal class XiaomiLoginSession(
     override fun onAdvertisement(advertisement: Advertisement) {
         val data = advertisement.serviceData[MiBeaconCodec.SERVICE] ?: return
         if (data.size < 5 || MiBeaconCodec.productId(data) !in productIds) return
-        ready = takesLogin(MiParcels.u16(data, 0))
-        if (!ready && !notReadyNoted) {
+        val beacon = MiBeaconCodec.parse(data)
+        val loginPossible = takesLogin(MiParcels.u16(data, 0))
+        // While the brush has something to say, listen instead of connecting: a connection silences it.
+        ready = loginPossible && beacon?.encrypted == false
+        if (beacon != null) show(if (beacon.encrypted) broadcasts.read(data, advertisement.address) else beacon.objects)
+        if (!loginPossible && !notReadyNoted) {
             notReadyNoted = true
             notes += "no login: the brush isn't set up with Xiaomi Home, or uses another login (${describeMiBeacon(data)})"
         }
@@ -62,7 +68,16 @@ internal class XiaomiLoginSession(
         token = key
         done = false
         // A token that was entered is neither right nor wrong until the brush was asked.
-        _state.value = BrushState(keyStatus = if (key == null) KeyStatus.MISSING else null)
+        _state.value = BrushState(
+            keyStatus = if (key == null) KeyStatus.MISSING else null,
+            optionalKeyStatus = broadcasts.status,
+        )
+    }
+
+    override fun setOptionalKey(key: ByteArray?) = show(broadcasts.setKey(key))
+
+    private fun show(objects: List<MiObject>) {
+        _state.update { objects.fold(it.copy(optionalKeyStatus = broadcasts.status), MiBeaconCodec::apply) }
     }
 
     override val wantsPoll: Boolean

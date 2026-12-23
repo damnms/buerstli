@@ -3,7 +3,7 @@
 Status: Bürstli **recognizes** every toothbrush in Xiaomi Home and offers the "help out" report.
 The **T500**, **T700/T700i** and **T501** have experimental drivers that only **listen** to their
 broadcasts; the T700 and T501 broadcast encrypted and need the brush's [bindkey](#bindkey), which
-the user enters. The **MES613** broadcasts no values: its experimental driver connects for a moment, logs
+the user enters. The **MES613** gives its values only after a login: its experimental driver connects for a moment, logs
 in with the brush's [token](#token) and reads; its owner confirmed that on a real brush. Bürstli **changes
 nothing** on any Xiaomi brush. Nobody has tested the other drivers with Bürstli yet. This file keeps what is known, what is only assumed, and what the first report
 should answer.
@@ -69,7 +69,8 @@ nothing is bound.
 
 ## Bindkey
 
-The bindkey is made when the brush is set up with Xiaomi Home, and Xiaomi keeps it in the cloud.
+Needed for the T700 and T501; optional for the MES613, which also has a [token](#token). The bindkey is made
+when the brush is set up with Xiaomi Home, and Xiaomi keeps it in the cloud.
 Bürstli can't get it itself (that would mean binding, see below), so the owner enters it once per
 brush. It changes when the brush is set up again.
 
@@ -97,14 +98,14 @@ Bürstli's tests use the SDK's synthetic test vectors.
 The battery level matched Xiaomi Home, "charging" appeared on the charger, and Xiaomi Home connected again
 afterwards without a new pairing.
 
-**Why a connection.** Three reports from the owner, one timed to catch switching on and off, show an empty broadcast (frame
+**Why a connection.** The first three reports from the owner, one timed to catch switching on and off, show an empty broadcast (frame
 control `0x5910`: V5, not encrypted, bound, standard auth, no data) and no notifications without a login. The
 brush has neither `0x0013` nor `0x0014`, so Mi Home's way to the beacon key ([below](#what-mi-home-does-from-the-app-verified-in-its-code))
-doesn't exist here.
+doesn't exist here. (The brush does [broadcast something](#mes613-what-it-broadcasts) while brushing, but not these values.)
 
 **When Bürstli connects.** It listens for the brush, connects once the owner entered the token, reads
 everything once and disconnects (`wantsPoll`, as with Oral-B). Only if the broadcast says V5, bound, standard
-auth, not mesh.
+auth, not mesh, and only while the brush broadcasts nothing encrypted.
 
 **Characteristics** (service `0xFE95`): `0x0010` control, `0x0019` login, `0x001A` messages to the brush,
 `0x001B` messages from the brush; all four are written without confirmation and notify. `0x0004` is the
@@ -158,13 +159,31 @@ doesn't yet.
 **Not known**
 
 - What the brush head value (4/1041) counts.
-- How live data works: with Xiaomi Home connected, the brush sent something on `0x001B` about once a second while
+- What the encrypted broadcasts say, see [the next section](#mes613-what-it-broadcasts).
+- How live data over a connection works: with Xiaomi Home connected, the brush sent something on `0x001B` about once a second while
   brushing. Whether it does so by itself after a login, or was asked, is open. Bürstli logs every message it
   didn't ask for.
 - Setting up the brush without Xiaomi: the SDK's author got as far as the key exchange; then the brush wants a
   certificate signed by Xiaomi's cloud ("Mijia Cloud"). So the idea [below](#the-idea-bind-locally-without-the-cloud)
   probably doesn't work for this model.
 - Whether the sister models (`24pgl`, `24pkr`, `24p`) speak the same. They stay recognized only.
+
+## MES613: what it broadcasts
+
+El3ctro99 caught this frame during brushing (issue #17, December 2026):
+
+`58-59-27-7B-A2-XX-XX-XX-4C-E0-00-70-E0-7B-43-04-00-00-EE-E9-46-9E`
+
+Frame control `0x5958`: V5, encrypted, bound, standard auth, with data; then product id `0x7B27`, frame counter `A2`,
+the address, 4 bytes of ciphertext, the extended counter `04 00 00` and the tag. The same layout as the T700, so the
+same decryption, with the brush's [bindkey](#bindkey) (not the token).
+
+Four bytes are an object id (2), a length (1) and **one byte of data**. So this frame is not one of the "brushing started/ended"
+objects of the T500 (`0x0010`, two bytes) or the T700 (`0x3003`, six at the end of brushing). What it is, isn't known yet.
+
+The bindkey is this driver's **optional key** (`optionalKey`). With it, Bürstli keeps listening after its short
+connection, writes every decrypted object into the nerd log (`decrypted: object 0x… = …`, unknown ones marked) and shows
+those it knows from other Xiaomi brushes. Either key works without the other.
 
 ## Token
 
@@ -323,10 +342,11 @@ encrypted. The **nerd log** can: with a working key, Bürstli writes every decry
 
 From an MES613 (reading is [confirmed](#mes613-login-and-encrypted-messages)):
 
-1. Where did you get the [token](#token)?
-2. Does the connection survive the start of brushing, and does the brush then send anything on `0x001B` by itself?
-3. Fully charged on the charger: does 3/1034 become 2?
-4. With a new brush head, or after resetting it in Xiaomi Home: what does 4/1041 say?
+1. With the [bindkey](#bindkey): does it fit, and what does the nerd log show at the start, during and after brushing?
+2. Where did you get the [token](#token)?
+3. Does the connection survive the start of brushing, and does the brush then send anything on `0x001B` by itself?
+4. Fully charged on the charger: does 3/1034 become 2?
+5. With a new brush head, or after resetting it in Xiaomi Home: what does 4/1041 say?
 
 From any Xiaomi brush, the current report already records everything needed, without sending a
 command:

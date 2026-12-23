@@ -101,7 +101,13 @@
     <string name="key_title">Diese Bürste sendet verschlüsselt</string>
     <string name="key_missing">Bürstli kann sie nur mit ihrem Schlüssel lesen (%1$d Zeichen, der „Bindkey“). Auch damit hört Bürstli nur mit und sendet nichts an die Bürste. Der Schlüssel bleibt auf diesem Handy.</string>
     <string name="key_login_title">Diese Bürste will ein Login</string>
-    <string name="key_login_missing">Sie sendet von sich aus keine Werte. Mit ihrem Token (%1$d Zeichen, nicht der längere „Bindkey“) verbindet sich Bürstli kurz, meldet sich an und liest. Es ändert keine Einstellungen und koppelt die Bürste nicht neu. Das Token bleibt auf diesem Handy.</string>
+    <string name="key_login_missing">Ihre Werte verrät sie erst nach dem Login. Mit ihrem Token (%1$d Zeichen, nicht der längere „Bindkey“) verbindet sich Bürstli kurz, meldet sich an und liest. Es ändert keine Einstellungen und koppelt die Bürste nicht neu. Das Token bleibt auf diesem Handy.</string>
+    <string name="key_optional_title">Beim Putzen mithören (freiwillig)</string>
+    <string name="key_optional_missing">Beim Putzen sendet diese Bürste etwas Verschlüsseltes. Mit ihrem Bindkey (%1$d Zeichen, nicht das kürzere Token) entschlüsselt Bürstli es live, nur durchs Zuhören. Was die Bürste da erzählt, wird noch erforscht: Du findest es im Protokoll für Nerds. Der Bindkey bleibt auf diesem Handy.</string>
+    <string name="key_optional_waiting">Bindkey auf diesem Handy gespeichert. Putz los: Erst dann merkt Bürstli, ob er passt.</string>
+    <string name="key_optional_stored">Bindkey auf diesem Handy gespeichert, er passt.</string>
+    <string name="key_label_token">Token</string>
+    <string name="key_label_bindkey">Bindkey</string>
     <string name="key_wrong">Der Schlüssel passt nicht. Er ändert sich, wenn die Bürste in der Hersteller-App neu eingerichtet wird – trag dann den neuen ein.</string>
     <string name="key_label">Schlüssel</string>
     <string name="key_save">Speichern</string>
@@ -129,7 +135,7 @@
     <string name="sector_of">%1$d von %2$d</string>
     <string name="passive_note">Bürstli hört meist nur mit, was diese Bürste sendet. Nur für Akkustand, Verlauf, Bürstenkopf-Erinnerung und die Einstellungen unten, die sie nicht sendet, verbindet sich Bürstli kurz, solange die Bürste ruht.</string>
     <string name="passive_only_note">Bürstli hört nur mit, was diese Bürste sendet. Es verbindet sich nie mit ihr.</string>
-    <string name="passive_login_note">Bürstli wartet, bis diese Bürste wach ist, verbindet sich kurz zum Lesen und lässt sie wieder los. Schliess vorher Xiaomi Home: Die Bürste spricht immer nur mit einer App.</string>
+    <string name="passive_login_note">Bürstli wartet, bis diese Bürste wach ist, verbindet sich kurz zum Lesen und hört danach nur noch zu. Schliess vorher Xiaomi Home: Die Bürste spricht immer nur mit einer App.</string>
     <string name="switch_deep_clean">Tiefenreinigung</string>
     <string name="switch_anti_splash">Spritzschutz</string>
     <string name="switch_power_ramp_up">Sanfter Anlauf (3 Sekunden)</string>

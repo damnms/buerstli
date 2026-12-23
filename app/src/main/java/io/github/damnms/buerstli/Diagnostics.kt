@@ -12,7 +12,7 @@ import java.util.Locale
  */
 class Diagnostics(
     private val clock: () -> Long = System::currentTimeMillis,
-    private val capacity: Int = 300,
+    private val capacity: Int = 600,
 ) {
     private val _lines = MutableStateFlow<List<String>>(emptyList())
     val lines: StateFlow<List<String>> = _lines.asStateFlow()

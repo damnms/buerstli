@@ -41,7 +41,7 @@ Bluetooth, and that's it — the app doesn't even have the permission to access 
 ² The T700 and T501 broadcast encrypted: Bürstli needs the brush's key ([how to get it](docs/XIAOMI.md#bindkey)).
 The T500 must have been set up with Mi Home once.
 ³ Reading confirmed by an owner's reports – thanks! Changing settings is new and waits for their test.
-⁴ Reading confirmed by an owner – thanks! The brush broadcasts no values: Bürstli connects for a moment and logs in with the brush's token
+⁴ Reading confirmed by an owner – thanks! It gives its values only after a login: Bürstli connects for a moment and logs in with the brush's token
 ([details](docs/XIAOMI.md#token)). How owners get the token isn't confirmed yet.
 
 Everything each brush shows, its Bluetooth name and what is still untested: follow the brand's link.
@@ -108,7 +108,8 @@ What a report would settle, per brand:
 - **Xiaomi:** the T500, T700, T700i and T501 have drivers that only listen. The T700 and T501
   broadcast encrypted; with the brush's key ([how to get it](docs/XIAOMI.md#bindkey)) Bürstli reads
   them – brush once, then copy the nerd log. **MES613:** reading is confirmed –
-  thanks! Got one too? Tell us where you found its [token](docs/XIAOMI.md#token). A report from any other Xiaomi shows whether it can be
+  thanks! New: with its [bindkey](docs/XIAOMI.md#bindkey) Bürstli also listens while you brush – what does the nerd log say? And tell us where
+  you found the [token](docs/XIAOMI.md#token). A report from any other Xiaomi shows whether it can be
   read without Mi Home. [What to check](docs/XIAOMI.md#to-check-on-a-real-brush)
 
 ## For developers

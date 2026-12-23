@@ -60,6 +60,8 @@ data class BrushState(
     val brushingScore: Int? = null,
     /** Brushes that need a key: whether Bürstli can read them. Null until it matters. */
     val keyStatus: KeyStatus? = null,
+    /** For drivers with an optional key. Null: entered, but there was nothing to try it on yet. */
+    val optionalKeyStatus: KeyStatus? = null,
     /** Time left until the brush suggests a new head, for brushes that count it (e.g. Oral-B). */
     val brushHeadLeft: BrushHeadLeft? = null,
     /** True if the brush reports too much pressure right now. */

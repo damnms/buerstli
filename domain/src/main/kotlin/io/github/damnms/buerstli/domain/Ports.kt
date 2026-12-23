@@ -69,6 +69,9 @@ interface ToothbrushDriver {
     /** Non-null if the user can enter a key to read this brush, see [KeyKind]. */
     val key: KeySpec? get() = null
 
+    /** A second key that shows more but isn't needed; see [BrushState.optionalKeyStatus]. */
+    val optionalKey: KeySpec? get() = null
+
     /** Some brushes need Bluetooth pairing; Android then asks the user once. */
     val mayNeedPairing: Boolean get() = false
 
@@ -106,6 +109,9 @@ interface BrushSession {
 
     /** Drivers with a [ToothbrushDriver.key]: the key stored for this brush, null if none. */
     fun setKey(key: ByteArray?) {}
+
+    /** The same for [ToothbrushDriver.optionalKey]. */
+    fun setOptionalKey(key: ByteArray?) {}
 
     /**
      * What the session saw that the raw log can't show (e.g. decrypted data), for the diagnostics

@@ -101,8 +101,8 @@ class Actions(
     val closePicker: () -> Unit,
     val pick: (Nearby) -> Unit,
     /** False if the text isn't a valid key. */
-    val saveKey: (String) -> Boolean,
-    val forgetKey: () -> Unit,
+    val saveKey: (BrushKeys.Slot, String) -> Boolean,
+    val forgetKey: (BrushKeys.Slot) -> Unit,
 )
 
 class DurationUi(val draft: Int?, val save: SaveStatus?)
@@ -220,9 +220,16 @@ private fun ConnectionContent(
             val keyStatus = brushState?.keyStatus
             connection.driver.key?.let { spec ->
                 when (keyStatus) {
-                    KeyStatus.MISSING, KeyStatus.WRONG -> KeyCard(spec, keyStatus, actions)
-                    KeyStatus.OK -> KeyStoredCard(actions)
+                    KeyStatus.MISSING, KeyStatus.WRONG -> KeyCard(spec, keyStatus, BrushKeys.Slot.MAIN, actions)
+                    KeyStatus.OK -> KeyStoredCard(stringResource(R.string.key_stored), BrushKeys.Slot.MAIN, actions)
                     null -> {}
+                }
+            }
+            connection.driver.optionalKey?.let { spec ->
+                when (val status = brushState?.optionalKeyStatus) {
+                    KeyStatus.MISSING, KeyStatus.WRONG -> KeyCard(spec, status, BrushKeys.Slot.OPTIONAL, actions)
+                    KeyStatus.OK -> KeyStoredCard(stringResource(R.string.key_optional_stored), BrushKeys.Slot.OPTIONAL, actions)
+                    null -> KeyStoredCard(stringResource(R.string.key_optional_waiting), BrushKeys.Slot.OPTIONAL, actions)
                 }
             }
             if (connection.driver.supportLevel == SupportLevel.EXPERIMENTAL) ExperimentalNote(connection.driver, actions)
@@ -691,22 +698,24 @@ private fun PickerContent(nearby: List<Nearby>, actions: Actions) {
 
 /** The brush can't be read without a key: why Bürstli shows nothing, and where the key goes. */
 @Composable
-private fun KeyCard(spec: KeySpec, status: KeyStatus, actions: Actions) {
+private fun KeyCard(spec: KeySpec, status: KeyStatus, slot: BrushKeys.Slot, actions: Actions) {
     var text by rememberSaveable { mutableStateOf("") }
     var invalid by rememberSaveable { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current
     val chars = spec.bytes * 2
-    val login = spec.kind == KeyKind.LOGIN
+    val (title, missing, label) = when {
+        slot == BrushKeys.Slot.OPTIONAL ->
+            Triple(R.string.key_optional_title, R.string.key_optional_missing, R.string.key_label_bindkey)
+        spec.kind == KeyKind.LOGIN -> Triple(R.string.key_login_title, R.string.key_login_missing, R.string.key_label_token)
+        else -> Triple(R.string.key_title, R.string.key_missing, R.string.key_label)
+    }
     InfoCard {
-        Text(stringResource(if (login) R.string.key_login_title else R.string.key_title), style = MaterialTheme.typography.titleMedium)
-        Text(
-            if (status == KeyStatus.WRONG) stringResource(R.string.key_wrong)
-            else stringResource(if (login) R.string.key_login_missing else R.string.key_missing, chars),
-        )
+        Text(stringResource(title), style = MaterialTheme.typography.titleMedium)
+        Text(if (status == KeyStatus.WRONG) stringResource(R.string.key_wrong) else stringResource(missing, chars))
         OutlinedTextField(
             value = text,
             onValueChange = { text = it; invalid = false },
-            label = { Text(stringResource(R.string.key_label)) },
+            label = { Text(stringResource(label)) },
             singleLine = true,
             isError = invalid,
             supportingText = if (invalid) {
@@ -716,24 +725,24 @@ private fun KeyCard(spec: KeySpec, status: KeyStatus, actions: Actions) {
             modifier = Modifier.fillMaxWidth(),
         )
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { if (actions.saveKey(text)) text = "" else invalid = true }) {
+            Button(onClick = { if (actions.saveKey(slot, text)) text = "" else invalid = true }) {
                 Text(stringResource(R.string.key_save))
             }
             TextButton(onClick = { uriHandler.openUri(spec.helpUrl) }) { Text(stringResource(R.string.key_help)) }
         }
         if (status == KeyStatus.WRONG) {
-            TextButton(onClick = actions.forgetKey) { Text(stringResource(R.string.key_remove)) }
+            TextButton(onClick = { actions.forgetKey(slot) }) { Text(stringResource(R.string.key_remove)) }
         }
     }
 }
 
-/** The key works; it can still be removed from the phone. */
+/** A key is stored; it can be removed from the phone. */
 @Composable
-private fun KeyStoredCard(actions: Actions) {
+private fun KeyStoredCard(text: String, slot: BrushKeys.Slot, actions: Actions) {
     InfoCard {
         Row(verticalAlignment = Alignment.CenterVertically) {
-            Text(stringResource(R.string.key_stored), modifier = Modifier.weight(1f))
-            TextButton(onClick = actions.forgetKey) { Text(stringResource(R.string.key_remove)) }
+            Text(text, modifier = Modifier.weight(1f))
+            TextButton(onClick = { actions.forgetKey(slot) }) { Text(stringResource(R.string.key_remove)) }
         }
     }
 }

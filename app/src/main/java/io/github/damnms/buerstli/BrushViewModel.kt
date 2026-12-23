@@ -10,10 +10,12 @@ import io.github.damnms.buerstli.capture.CaptureState
 import io.github.damnms.buerstli.domain.BrushCommand
 import io.github.damnms.buerstli.domain.BrushState
 import io.github.damnms.buerstli.domain.CommandResult
+import io.github.damnms.buerstli.domain.KeySpec
 import io.github.damnms.buerstli.domain.Light
 import io.github.damnms.buerstli.domain.ModeName
 import io.github.damnms.buerstli.domain.ParameterKind
 import io.github.damnms.buerstli.domain.Switch
+import io.github.damnms.buerstli.domain.ToothbrushDriver
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
@@ -42,30 +44,46 @@ class BrushViewModel(app: Application) : AndroidViewModel(app) {
         // A brush that needs a key gets the stored one as soon as Bürstli listens to it.
         viewModelScope.launch {
             connection.collect { c ->
-                if (c is Connection.Connected && c.driver.key != null) c.session.setKey(keys.load(c.device.address))
+                if (c !is Connection.Connected) return@collect
+                if (c.driver.key != null) c.session.setKey(keys.load(c.device.address, BrushKeys.Slot.MAIN))
+                if (c.driver.optionalKey != null) {
+                    c.session.setOptionalKey(keys.load(c.device.address, BrushKeys.Slot.OPTIONAL))
+                }
             }
         }
     }
 
     /** False if [text] isn't a key of the right length; then nothing is stored. */
-    fun saveKey(text: String): Boolean {
+    fun saveKey(slot: BrushKeys.Slot, text: String): Boolean {
         val c = connection.value as? Connection.Connected ?: return false
-        val spec = c.driver.key ?: return false
+        val spec = c.driver.keySpec(slot) ?: return false
         val key = BrushKeys.parse(text, spec.bytes) ?: return false
-        keys.save(c.device.address, key)
+        keys.save(c.device.address, slot, key)
         diagnostics.log("key saved (${spec.bytes} bytes)") // never the key itself
-        c.session.setKey(key)
-        connector.keyChanged()
+        c.applyKey(slot, key)
         return true
     }
 
-    /** Deletes the stored key of the connected brush. */
-    fun forgetKey() {
+    /** Deletes a stored key of the connected brush. */
+    fun forgetKey(slot: BrushKeys.Slot) {
         val c = connection.value as? Connection.Connected ?: return
-        if (c.driver.key == null) return
-        keys.remove(c.device.address)
-        diagnostics.log("key removed")
-        c.session.setKey(null)
+        val spec = c.driver.keySpec(slot) ?: return
+        keys.remove(c.device.address, slot)
+        diagnostics.log("key removed (${spec.bytes} bytes)")
+        c.applyKey(slot, null)
+    }
+
+    private fun ToothbrushDriver.keySpec(slot: BrushKeys.Slot): KeySpec? = when (slot) {
+        BrushKeys.Slot.MAIN -> key
+        BrushKeys.Slot.OPTIONAL -> optionalKey
+    }
+
+    private fun Connection.Connected.applyKey(slot: BrushKeys.Slot, key: ByteArray?) = when (slot) {
+        BrushKeys.Slot.MAIN -> {
+            session.setKey(key)
+            connector.keyChanged()
+        }
+        BrushKeys.Slot.OPTIONAL -> session.setOptionalKey(key)
     }
 
     private val recorder = BrushRecorder(app, viewModelScope, diagnostics)

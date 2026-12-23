@@ -191,7 +191,7 @@ class BleConnector(
     private var listening: Listening? = null
     private var passiveScan: ScanCallback? = null
     private var silence: Job? = null
-    private var lastAdHex: String? = null
+    private var recentAds = RecentlyHeard(AD_REPEAT_MS)
     private var polling: Job? = null
     private var pollGatt: BluetoothGatt? = null
     private var pollAttempts = 0
@@ -217,10 +217,7 @@ class BleConnector(
             ad.manufacturerData.entries.map { (id, data) -> "%04X:".format(id) + mask.hex(data) } +
                 ad.serviceData.entries.map { (uuid, data) -> "${shortUuid(uuid)}:" + mask.hex(data) }
             ).joinToString(" ")
-        if (hex != lastAdHex) {
-            lastAdHex = hex
-            diag.log("advertisement $hex")
-        }
+        if (recentAds.isNew(hex, SystemClock.elapsedRealtime())) diag.log("advertisement $hex")
         l.session.onAdvertisement(ad)
         l.session.takeNotes().forEach { diag.log(it) }
         restartSilence(l)
@@ -348,7 +345,7 @@ class BleConnector(
         }
         pollGatt = null
         stopPassiveScan()
-        lastAdHex = null
+        recentAds = RecentlyHeard(AD_REPEAT_MS)
         if (sleeping) {
             val c = _state.value as? Connection.Connected
             if (c != null) _state.value = Connection.Disconnected(c.name, c.driver, l.session.state.value)
@@ -551,6 +548,7 @@ class BleConnector(
         const val SCAN_TIMEOUT_MS = 30_000L
         const val UNSUPPORTED_GRACE_MS = 4_000L
         const val PASSIVE_SILENCE_MS = 30_000L
+        const val AD_REPEAT_MS = 10_000L
         const val MAX_POLL_ATTEMPTS = 2
         const val POLL_RETRY_MS = 60_000L
         const val URGENT_POLL_GAP_MS = 5_000L

@@ -44,7 +44,8 @@ object XiaomiT501Driver : XiaomiPassiveDriver("Smart Electric Toothbrush T501", 
 
 /**
  * Mijia Smart Servo-oscillation Electric Toothbrush Pro, EU version (MES613, xiaomi.toothbrush.24peu).
- * It broadcasts no values: Bürstli connects for a moment, logs in with the brush's token and reads.
+ * Bürstli connects for a moment, logs in with the brush's token and reads. While brushing, the brush
+ * also broadcasts something encrypted; with the bindkey, Bürstli listens to that too.
  */
 object XiaomiMes613Driver : ToothbrushDriver {
     private val productIds = setOf(0x7B27)
@@ -59,6 +60,8 @@ object XiaomiMes613Driver : ToothbrushDriver {
         helpUrl = "https://github.com/damnms/buerstli/blob/main/docs/XIAOMI.md#token",
         kind = KeyKind.LOGIN,
     )
+    override val optionalKey =
+        KeySpec(bytes = 16, helpUrl = "https://github.com/damnms/buerstli/blob/main/docs/XIAOMI.md#bindkey")
 
     override fun recognizes(advertisement: Advertisement): Boolean =
         advertisement.serviceData[MiBeaconCodec.SERVICE]?.let(MiBeaconCodec::productId) in productIds
