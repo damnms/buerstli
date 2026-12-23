@@ -6,6 +6,8 @@ All notable changes to Bürstli are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.23.0] - 2026-12-23
+
 ### Added
 - Xiaomi Electric Toothbrush Pro MES613, read-only: battery, charging and firmware, with the
   brush's token – researched and confirmed by El3ctro99, thanks!
