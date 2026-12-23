@@ -37,6 +37,9 @@ internal class XiaomiLoginSession(
     private var notReadyNoted = false
     private var done = false
 
+    /** The battery level was read after a login: it is current, a broadcast one may be old. */
+    private var batteryRead = false
+
     /** Only while connected; notifications come from Android's Bluetooth thread. */
     @Volatile private var parcels: MiParcels? = null
 
@@ -67,6 +70,7 @@ internal class XiaomiLoginSession(
     override fun setKey(key: ByteArray?) {
         token = key
         done = false
+        batteryRead = false
         // A token that was entered is neither right nor wrong until the brush was asked.
         _state.value = BrushState(
             keyStatus = if (key == null) KeyStatus.MISSING else null,
@@ -77,7 +81,14 @@ internal class XiaomiLoginSession(
     override fun setOptionalKey(key: ByteArray?) = show(broadcasts.setKey(key))
 
     private fun show(objects: List<MiObject>) {
-        _state.update { objects.fold(it.copy(optionalKeyStatus = broadcasts.status), MiBeaconCodec::apply) }
+        _state.update { state ->
+            val told = objects.fold(state.copy(optionalKeyStatus = broadcasts.status)) { s, obj ->
+                // The brush's battery property (3/1003) means the same as Xiaomi's older battery object.
+                val isBattery = miotProperty(obj.id) == BATTERY.siid to BATTERY.piid
+                MiBeaconCodec.apply(s, if (isBattery) MiObject(MiBeaconCodec.BATTERY, obj.data) else obj)
+            }
+            if (batteryRead) told.copy(batteryPercent = state.batteryPercent) else told
+        }
     }
 
     override val wantsPoll: Boolean
@@ -191,7 +202,10 @@ internal class XiaomiLoginSession(
         val property = GROUPS.flatten().first { it.siid == value.siid && it.piid == value.piid }
         notes += "read: ${property.label} (${value.siid}/${value.piid}) = ${value.number}"
         when (property) {
-            BATTERY -> if (value.number in 0..100) _state.update { it.copy(batteryPercent = value.number) }
+            BATTERY -> if (value.number in 0..100) {
+                batteryRead = true
+                _state.update { it.copy(batteryPercent = value.number) }
+            }
             // 0 = not charging (it may be brushing), 2 = full: neither is a state Bürstli has a word for.
             CHARGING -> if (value.number == 1) _state.update { it.copy(activity = Activity.CHARGING) }
         }

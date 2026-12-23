@@ -14,7 +14,7 @@ should answer.
 |---|---|---|---|
 | Mi Smart Electric Toothbrush T500 | MiBeacon product id | 🧪 experimental, listens only; the brush must have been set up with Mi Home once | brushing/off, score of the last session, battery level, brush head wear |
 | T700, T700i, T501 | MiBeacon product id | 🧪 experimental, listens only; they broadcast encrypted, so Bürstli needs the brush's [key](#bindkey) | brushing/off, score of the last session, and whatever else the brush broadcasts |
-| Smart Servo-oscillation Electric Toothbrush Pro, EU (MES613) | MiBeacon product id | 🧪 experimental, reading confirmed by an owner; read-only, connects for a moment and needs the brush's [token](#token) | battery, charging, firmware; more in the nerd log |
+| Smart Servo-oscillation Electric Toothbrush Pro, EU (MES613) | MiBeacon product id | 🧪 experimental, reading confirmed by an owner; read-only, connects for a moment and needs the brush's [token](#token); with the [bindkey](#bindkey) it also listens | battery, charging, firmware; more in the nerd log |
 | Pro models, kids, partner brands in Mi Home (20 more models) | MiBeacon product id | 🔍 recognized, not supported yet (most broadcast encrypted) | a report |
 
 ## Drivers: what they read
@@ -159,7 +159,7 @@ doesn't yet.
 **Not known**
 
 - What the brush head value (4/1041) counts.
-- What the encrypted broadcasts say, see [the next section](#mes613-what-it-broadcasts).
+- What the brush broadcasts besides the battery level, if anything, see [the next section](#mes613-what-it-broadcasts).
 - How live data over a connection works: with Xiaomi Home connected, the brush sent something on `0x001B` about once a second while
   brushing. Whether it does so by itself after a login, or was asked, is open. Bürstli logs every message it
   didn't ask for.
@@ -179,11 +179,20 @@ the address, 4 bytes of ciphertext, the extended counter `04 00 00` and the tag.
 same decryption, with the brush's [bindkey](#bindkey) (not the token).
 
 Four bytes are an object id (2), a length (1) and **one byte of data**. So this frame is not one of the "brushing started/ended"
-objects of the T500 (`0x0010`, two bytes) or the T700 (`0x3003`, six at the end of brushing). What it is, isn't known yet.
+objects of the T500 (`0x0010`, two bytes) or the T700 (`0x3003`, six at the end of brushing).
+
+**Confirmed with Bürstli** by the same owner: the bindkey fits, and the brush sent object `0x4C03` = `49`, the same in two
+scans. That is the **battery level**, 73 %: newer Xiaomi devices pack a MIoT property into the object id,
+`0x4000 + service * 0x400 + (property - 1000)`, and `0x4C03` is 3/1003, the battery property Bürstli also reads with the
+token. El3ctro99 found the formula in [XiaomiGateway3](https://github.com/AlexxIT/XiaomiGateway3). By the same formula,
+charging (3/1034) would be `0x4C22` and the brush head value (4/1041) `0x5029`; neither has been seen.
+
+The broadcast value may be old: the brush repeats the same frame, and nothing in it says when it was made. So a battery
+level read with the token wins (`batteryRead`). Nothing about brushing itself has been seen in the broadcasts.
 
 The bindkey is this driver's **optional key** (`optionalKey`). With it, Bürstli keeps listening after its short
-connection, writes every decrypted object into the nerd log (`decrypted: object 0x… = …`, unknown ones marked) and shows
-those it knows from other Xiaomi brushes. Either key works without the other.
+connection, writes every decrypted object into the nerd log (`decrypted: object 0x… = …`, with the property if it is one) and shows
+the battery level and what it knows from other Xiaomi brushes. Either key works without the other.
 
 ## Token
 
@@ -342,7 +351,8 @@ encrypted. The **nerd log** can: with a working key, Bürstli writes every decry
 
 From an MES613 (reading is [confirmed](#mes613-login-and-encrypted-messages)):
 
-1. With the [bindkey](#bindkey): does it fit, and what does the nerd log show at the start, during and after brushing?
+1. With the [bindkey](#bindkey): does the nerd log ever show anything but `0x4C03`? Does the battery level match the one read
+   with the token?
 2. Where did you get the [token](#token)?
 3. Does the connection survive the start of brushing, and does the brush then send anything on `0x001B` by itself?
 4. Fully charged on the charger: does 3/1034 become 2?

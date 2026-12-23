@@ -103,9 +103,9 @@
     <string name="key_missing">Bürstli can only read it with the brush\'s key (%1$d characters, the \"bindkey\"). With it, Bürstli still only listens and sends nothing to the brush. The key stays on this phone.</string>
     <string name="key_login_title">This brush wants a login</string>
     <string name="key_login_missing">It gives its values only after a login. With its token (%1$d characters, not the longer \"bindkey\"), Bürstli connects for a moment, logs in and reads. It changes no settings and doesn\'t pair the brush anew. The token stays on this phone.</string>
-    <string name="key_optional_title">Listen while brushing (optional)</string>
-    <string name="key_optional_missing">While brushing, this brush broadcasts something encrypted. With its bindkey (%1$d characters, not the shorter token), Bürstli decrypts it live, just by listening. What the brush says there is still being worked out: you\'ll find it in the log for nerds. The bindkey stays on this phone.</string>
-    <string name="key_optional_waiting">Bindkey saved on this phone. Start brushing: only then can Bürstli tell whether it fits.</string>
+    <string name="key_optional_title">Listen in (optional)</string>
+    <string name="key_optional_missing">This brush also broadcasts something encrypted; so far, only its battery level is known. With its bindkey (%1$d characters, not the shorter token), Bürstli reads that just by listening, without a login. The value may be a bit old. Whatever else the brush says ends up in the log for nerds. The bindkey stays on this phone.</string>
+    <string name="key_optional_waiting">Bindkey saved on this phone. Bürstli can tell whether it fits once the brush broadcasts something encrypted – try brushing.</string>
     <string name="key_optional_stored">Bindkey saved on this phone, it fits.</string>
     <string name="key_label_token">Token</string>
     <string name="key_label_bindkey">Bindkey</string>

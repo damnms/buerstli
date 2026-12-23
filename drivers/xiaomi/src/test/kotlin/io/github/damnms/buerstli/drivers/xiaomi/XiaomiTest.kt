@@ -228,7 +228,7 @@ class XiaomiTest {
 
     @Test
     fun `objects Bürstli doesn't know are marked in the log`() {
-        assertEquals("object 0x4803 = 64 (unknown)", describe(MiObject(0x4803, hex("64"))))
+        assertEquals("object 0x4803 = 64 (property 2/1003)", describe(MiObject(0x4803, hex("64"))))
     }
 
     @Test

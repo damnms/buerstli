@@ -33,7 +33,7 @@ Bluetooth, and that's it — the app doesn't even have the permission to access 
 | [Philips Sonicare](docs/SONICARE.md) | DiamondClean, Prestige, ExpertClean, Kids, … | 🧪 experimental ¹ | battery, mode, intensity, brush head; switching mode and intensity |
 | | 7100 (HX742X) | 🔍 recognized | a report – tester wanted |
 | [Xiaomi](docs/XIAOMI.md) | T500, T700, T700i, T501 | 🧪 experimental ² | brushing/off, score of the last session |
-| | Electric Toothbrush Pro MES613 | 🧪 experimental ⁴ | battery, charging, firmware |
+| | Electric Toothbrush Pro MES613 | 🧪 experimental ⁴ | battery, charging, firmware; with the bindkey, battery also without a login |
 | | 20 more models in Mi Home | 🔍 recognized | a report |
 | Any other brush | Playbrush, usmile, Ailoria, MOVA, Tesla, … | ✋ pick it by hand | a report |
 
@@ -108,7 +108,7 @@ What a report would settle, per brand:
 - **Xiaomi:** the T500, T700, T700i and T501 have drivers that only listen. The T700 and T501
   broadcast encrypted; with the brush's key ([how to get it](docs/XIAOMI.md#bindkey)) Bürstli reads
   them – brush once, then copy the nerd log. **MES613:** reading is confirmed –
-  thanks! New: with its [bindkey](docs/XIAOMI.md#bindkey) Bürstli also listens while you brush – what does the nerd log say? And tell us where
+  thanks! New: with its [bindkey](docs/XIAOMI.md#bindkey) Bürstli also reads the battery level just by listening. Tell us where
   you found the [token](docs/XIAOMI.md#token). A report from any other Xiaomi shows whether it can be
   read without Mi Home. [What to check](docs/XIAOMI.md#to-check-on-a-real-brush)
 

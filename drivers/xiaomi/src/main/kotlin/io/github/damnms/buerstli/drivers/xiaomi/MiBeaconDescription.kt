@@ -34,5 +34,17 @@ fun describeMiBeacon(data: ByteArray): String? {
 internal fun describe(obj: MiObject): String {
     val known = obj.id in setOf(MiBeaconCodec.TOOTHBRUSH, MiBeaconCodec.BATTERY, MiBeaconCodec.CONSUMABLE, MiBeaconCodec.BRUSHING)
     val hex = obj.data.joinToString("-") { String.format(Locale.ROOT, "%02X", it.toInt() and 0xFF) }
-    return String.format(Locale.ROOT, "object 0x%04X = %s", obj.id, hex.ifEmpty { "(empty)" }) + if (known) "" else " (unknown)"
+    val meaning = when {
+        known -> ""
+        else -> miotProperty(obj.id)?.let { (siid, piid) -> " (property $siid/$piid)" } ?: " (unknown)"
+    }
+    return String.format(Locale.ROOT, "object 0x%04X = %s", obj.id, hex.ifEmpty { "(empty)" }) + meaning
 }
+
+/**
+ * Newer brushes broadcast properties of Xiaomi's MIoT model: service and property number are packed
+ * into the object id, 0x4000 + service * 0x400 + (property - 1000). Null for any other id, also with
+ * bit 0x200 set, which would be a property above 1511. See docs/XIAOMI.md.
+ */
+internal fun miotProperty(id: Int): Pair<Int, Int>? =
+    if (id and 0xC200 == 0x4000) ((id ushr 10) and 0xF) to 1000 + (id and 0x1FF) else null

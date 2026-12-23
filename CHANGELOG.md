@@ -7,8 +7,9 @@ All notable changes to Bürstli are documented here. The format follows
 ## [Unreleased]
 
 ### Added
-- Xiaomi MES613: enter its bindkey (optional), and Bürstli also listens to what the brush broadcasts
-  while brushing. What it says is still being worked out; the log for nerds shows it decrypted.
+- Xiaomi MES613: with its bindkey (optional), Bürstli reads the battery level just by listening,
+  without a login – confirmed by El3ctro99, thanks! Whatever else the brush broadcasts goes into
+  the log for nerds, decrypted.
 
 ### Changed
 - The log for nerds keeps more lines and repeats itself less.

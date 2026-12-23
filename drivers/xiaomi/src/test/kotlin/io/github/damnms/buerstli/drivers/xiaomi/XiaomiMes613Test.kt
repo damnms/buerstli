@@ -390,13 +390,50 @@ class XiaomiMes613Test {
         s.setOptionalKey(bindkey)
         assertNull(s.state.value.optionalKeyStatus) // nothing encrypted heard yet
         s.takeNotes()
-        s.onAdvertisement(broadcast("034C0107"))
+        s.onAdvertisement(broadcast("034C0149"))
         assertEquals(KeyStatus.OK, s.state.value.optionalKeyStatus)
-        assertEquals(listOf("decrypted: object 0x4C03 = 07 (unknown)"), s.takeNotes())
-        s.onAdvertisement(broadcast("034C0107")) // repeated
+        assertEquals(listOf("decrypted: object 0x4C03 = 49 (property 3/1003)"), s.takeNotes())
+        s.onAdvertisement(broadcast("034C0149")) // repeated
         assertTrue(s.takeNotes().isEmpty())
-        s.onAdvertisement(broadcast("034C0108", counter = 0xA3))
-        assertEquals(listOf("decrypted: object 0x4C03 = 08 (unknown)"), s.takeNotes())
+        s.onAdvertisement(broadcast("05400107", counter = 0xA3))
+        s.onAdvertisement(broadcast("09300107", counter = 0xA4))
+        assertEquals(
+            listOf("decrypted: object 0x4005 = 07 (property 0/1005)", "decrypted: object 0x3009 = 07 (unknown)"),
+            s.takeNotes(),
+        )
+    }
+
+    @Test
+    fun `object ids of MIoT properties are taken apart`() {
+        assertEquals(3 to 1003, miotProperty(0x4C03)) // battery, seen on El3ctro99's brush
+        assertEquals(3 to 1034, miotProperty(0x4C22))
+        assertEquals(4 to 1041, miotProperty(0x5029))
+        for (id in listOf(0x0010, 0x100A, 0x3003, 0x4E03, 0x8C03, 0xCC03)) assertNull(miotProperty(id))
+    }
+
+    @Test
+    fun `the battery level the brush broadcasts is shown`() {
+        val s = session(key = null)
+        s.setOptionalKey(bindkey)
+        // The object El3ctro99's brush sent (issue #17), encrypted with the made-up key.
+        s.onAdvertisement(broadcast("034C0149"))
+        assertEquals(73, s.state.value.batteryPercent)
+        s.onAdvertisement(broadcast("034C01C8", counter = 0xA3)) // 200 can't be
+        assertEquals(73, s.state.value.batteryPercent)
+    }
+
+    @Test
+    fun `a battery level read with the token isn't replaced by an old broadcast`() = runTest {
+        val s = session()
+        s.setOptionalKey(bindkey)
+        s.onAdvertisement(broadcast("034C0149"))
+        assertEquals(73, s.state.value.batteryPercent)
+        s.onAdvertisement(advertisement)
+        s.poll(FakeMes613(s, values))
+        assertEquals(72, s.state.value.batteryPercent)
+        s.onAdvertisement(broadcast("034C0149"))
+        assertEquals(72, s.state.value.batteryPercent)
+        assertEquals(KeyStatus.OK, s.state.value.optionalKeyStatus)
     }
 
     @Test
