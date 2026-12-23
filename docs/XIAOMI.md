@@ -4,8 +4,8 @@ Status: Bürstli **recognizes** every toothbrush in Xiaomi Home and offers the "
 The **T500**, **T700/T700i** and **T501** have experimental drivers that only **listen** to their
 broadcasts; the T700 and T501 broadcast encrypted and need the brush's [bindkey](#bindkey), which
 the user enters. The **MES613** broadcasts no values: its experimental driver connects for a moment, logs
-in with the brush's [token](#token) and reads. Bürstli **changes nothing** on any Xiaomi brush. Nobody has
-tested anything below with Bürstli yet. This file keeps what is known, what is only assumed, and what the first report
+in with the brush's [token](#token) and reads; its owner confirmed that on a real brush. Bürstli **changes
+nothing** on any Xiaomi brush. Nobody has tested the other drivers with Bürstli yet. This file keeps what is known, what is only assumed, and what the first report
 should answer.
 
 ## What Bürstli shows
@@ -14,7 +14,7 @@ should answer.
 |---|---|---|---|
 | Mi Smart Electric Toothbrush T500 | MiBeacon product id | 🧪 experimental, listens only; the brush must have been set up with Mi Home once | brushing/off, score of the last session, battery level, brush head wear |
 | T700, T700i, T501 | MiBeacon product id | 🧪 experimental, listens only; they broadcast encrypted, so Bürstli needs the brush's [key](#bindkey) | brushing/off, score of the last session, and whatever else the brush broadcasts |
-| Smart Servo-oscillation Electric Toothbrush Pro, EU (MES613) | MiBeacon product id | 🧪 experimental, read-only; connects for a moment and needs the brush's [token](#token) | battery, charging, firmware; more in the nerd log |
+| Smart Servo-oscillation Electric Toothbrush Pro, EU (MES613) | MiBeacon product id | 🧪 experimental, reading confirmed by an owner; read-only, connects for a moment and needs the brush's [token](#token) | battery, charging, firmware; more in the nerd log |
 | Pro models, kids, partner brands in Mi Home (20 more models) | MiBeacon product id | 🔍 recognized, not supported yet (most broadcast encrypted) | a report |
 
 ## Drivers: what they read
@@ -92,6 +92,11 @@ Everything here comes from [El3ctro99/MES613-BLE-SDK](https://github.com/El3ctro
 on [hass-miot-ble](https://github.com/orangeboyChen/hass-miot-ble) (MIT). Both were studied, not copied;
 Bürstli's tests use the SDK's synthetic test vectors.
 
+**Confirmed with Bürstli** by the same owner in issue #17 (debug build, December 2026; Nothing A069, Android 17, firmware
+2.1.3_1160): the login and all nine values below, in two sessions, each at the first attempt (4.87 s and 6.94 s).
+The battery level matched Xiaomi Home, "charging" appeared on the charger, and Xiaomi Home connected again
+afterwards without a new pairing.
+
 **Why a connection.** Three reports from the owner, one timed to catch switching on and off, show an empty broadcast (frame
 control `0x5910`: V5, not encrypted, bound, standard auth, no data) and no notifications without a login. The
 brush has neither `0x0013` nor `0x0014`, so Mi Home's way to the beacon key ([below](#what-mi-home-does-from-the-app-verified-in-its-code))
@@ -138,22 +143,21 @@ Bürstli starts at 0 and accepts only rising numbers.
 
 | Property | Meaning | Seen on the brush | In Bürstli |
 |---|---|---|---|
-| 3/1003 | battery, percent | 72 | battery |
-| 4/1041 | brush head: called percent, but 179 was seen; perhaps uses left | 179 | log only |
-| 3/1034 | 0 not charging, 1 charging, 2 full (1 and 2 only from Xiaomi's description) | 0 | charging, if 1 |
+| 3/1003 | battery, percent; matches Xiaomi Home | 72, 58, 57 | battery |
+| 4/1041 | brush head: called percent, but 179 was seen; perhaps uses left | 179 every time, on and off the charger | log only |
+| 3/1034 | 0 not charging, 1 charging, 2 full (2 only from Xiaomi's description) | 0 and 1 | charging, if 1 |
 | 7/4 | personal mode: surface recognition | 0 and 1 | log only |
-| 7/5, 7/2 | personal and deep mode: seconds | yes | log only |
-| 7/6 | personal mode: strength, 81–90 = level 1–10 | 86, 88, 90 | log only |
+| 7/5, 7/2 | personal and deep mode: seconds | 120 | log only |
+| 7/6 | personal mode: strength, 81–90 = level 1–10 | 85, 86, 88, 90 | log only |
 | 7/7, 7/8 | personal mode: angle, speed; 81 = level 1, 85 = level 5 | 81, 85 | log only |
 
 The SDK lists more properties from Xiaomi's description that nobody has read yet, among them the mode (2/2) and
 the brushing state (6/4). Its author can also change 7/4, 7/6, 7/7 and 7/8 and confirmed it by reading back; Bürstli
-doesn't, until reading is confirmed.
+doesn't yet.
 
 **Not known**
 
-- Whether Xiaomi Home goes on without a new pairing after such a login. The login sends no setup command, so it
-  should; nobody has checked it step by step.
+- What the brush head value (4/1041) counts.
 - How live data works: with Xiaomi Home connected, the brush sent something on `0x001B` about once a second while
   brushing. Whether it does so by itself after a login, or was asked, is open. Bürstli logs every message it
   didn't ask for.
@@ -317,12 +321,12 @@ especially: nobody knows yet which objects it sends. A report can't tell, it rec
 encrypted. The **nerd log** can: with a working key, Bürstli writes every decrypted frame into it
 (`decrypted: object 0x… = …`, unknown objects marked), once per frame. Brush, then copy the log.
 
-From an MES613 with its token:
+From an MES613 (reading is [confirmed](#mes613-login-and-encrypted-messages)):
 
-1. Does Bürstli show battery and firmware, and does the battery match Xiaomi Home?
-2. On the charger: does it say "charging"?
-3. Does Xiaomi Home connect again afterwards, without a new pairing?
-4. The nerd log: which values were read, and are there messages Bürstli didn't ask for?
+1. Where did you get the [token](#token)?
+2. Does the connection survive the start of brushing, and does the brush then send anything on `0x001B` by itself?
+3. Fully charged on the charger: does 3/1034 become 2?
+4. With a new brush head, or after resetting it in Xiaomi Home: what does 4/1041 say?
 
 From any Xiaomi brush, the current report already records everything needed, without sending a
 command:
