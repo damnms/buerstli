@@ -17,4 +17,4 @@ from an owner should answer ("To check on a real brush").
 | Oclean | [OCLEAN.md](OCLEAN.md) | [all models](OCLEAN.md#to-check-on-a-real-brush) |
 | Oral-B | [ORAL-B.md](ORAL-B.md) | [all models](ORAL-B.md#to-check-on-a-real-brush) |
 | Philips Sonicare | [SONICARE.md](SONICARE.md) | [classic models](SONICARE.md#to-check-on-a-real-brush) |
-| Xiaomi | [XIAOMI.md](XIAOMI.md) | [T500, T700, T501, others](XIAOMI.md#to-check-on-a-real-brush) |
+| Xiaomi | [XIAOMI.md](XIAOMI.md) | [T500, T700, T501, MES613, others](XIAOMI.md#to-check-on-a-real-brush) |

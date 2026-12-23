@@ -9,6 +9,7 @@ import io.github.damnms.buerstli.drivers.laifen.LaifenWaveV1Driver
 import io.github.damnms.buerstli.drivers.oclean.OcleanDriver
 import io.github.damnms.buerstli.drivers.oralb.OralBPassiveDriver
 import io.github.damnms.buerstli.drivers.sonicare.SonicareClassicDriver
+import io.github.damnms.buerstli.drivers.xiaomi.XiaomiMes613Driver
 import io.github.damnms.buerstli.drivers.xiaomi.XiaomiT500Driver
 import io.github.damnms.buerstli.drivers.xiaomi.XiaomiT501Driver
 import io.github.damnms.buerstli.drivers.xiaomi.XiaomiT700Driver
@@ -28,12 +29,12 @@ object Drivers {
     // catalog (docs/XIAOMI.md); they match the ids known from ble_monitor and xiaomi-ble#356.
     private val XIAOMI_SERVICE = UUID.fromString("0000fe95-0000-1000-8000-00805f9b34fb")
     private val XIAOMI_TOOTHBRUSHES = setOf(
-        // Xiaomi / Mijia, in the EU catalog (T500, T700, T700i and T501 have drivers, which come first)
+        // Xiaomi / Mijia, in the EU catalog (T500, T700, T700i, T501 and MES613 have drivers, which come first)
         0x01A1, // soocare.toothbrush.m1
         0x0489, // soocare.toothbrush.m1s (T500)
         0x1790, // k0918.toothbrush.t700i (T700)
         0x3B94, // soocare.toothbrush.2501 (T501)
-        0x7B27, // xiaomi.toothbrush.24peu (Servo-oscillation Pro)
+        0x7B27, // xiaomi.toothbrush.24peu (Servo-oscillation Pro, MES613)
         0x7B2A, // xiaomi.toothbrush.24pgl (Servo-oscillation Pro)
         0x8E95, // xiaomi.toothbrush.p02gl (Multi-oscillation Pro)
         // Xiaomi / Mijia, other regions only
@@ -73,6 +74,7 @@ object Drivers {
             XiaomiT500Driver, // experimental, listens only
             XiaomiT700Driver, // experimental, listens only, encrypted: needs the user's key
             XiaomiT501Driver, // experimental, listens only, encrypted: needs the user's key
+            XiaomiMes613Driver, // experimental, read-only, short connection: needs the user's token
         ),
         // Recognized, but no driver yet: Bürstli offers to record a report instead.
         knownUnsupported = listOf(

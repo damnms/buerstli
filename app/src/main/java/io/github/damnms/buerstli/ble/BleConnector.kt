@@ -293,6 +293,7 @@ class BleConnector(
             } catch (e: IOException) {
                 diag.log("short connection FAILED: ${e.message}")
             } finally {
+                l.session.takeNotes().forEach { diag.log(it) }
                 if (polling === me) polling = null
                 if (listening === l) {
                     startPassiveScan(l)
@@ -300,6 +301,12 @@ class BleConnector(
                 }
             }
         }
+    }
+
+    /** The user entered another key: earlier tries with the old one don't count. */
+    fun keyChanged() {
+        pollAttempts = 0
+        lastPollAt = 0L
     }
 
     private suspend fun shortConnection(device: BluetoothDevice, s: BrushSession, block: suspend (BrushLink) -> Unit) {
@@ -374,6 +381,10 @@ class BleConnector(
             val l = AndroidBrushLink(g, diag)
             link = l
             ready.complete(l)
+        }
+
+        override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) {
+            link?.mtuChanged(mtu, status)
         }
 
         // Read requests some brushes need first (e.g. Oral-B: which session to read).
@@ -492,6 +503,10 @@ class BleConnector(
                     g.disconnect()
                 }
             }
+        }
+
+        override fun onMtuChanged(g: BluetoothGatt, mtu: Int, status: Int) {
+            link?.mtuChanged(mtu, status)
         }
 
         override fun onDescriptorWrite(g: BluetoothGatt, d: BluetoothGattDescriptor, status: Int) =

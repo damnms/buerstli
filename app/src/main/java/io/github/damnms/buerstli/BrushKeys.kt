@@ -3,7 +3,7 @@ package io.github.damnms.buerstli
 import android.content.Context
 
 /**
- * Keys the user entered for brushes that broadcast encrypted, by Bluetooth address. Kept in the
+ * Keys the user entered for brushes that can't be read without one, by Bluetooth address. Kept in the
  * app's private storage (no backup, see the manifest) and never sent anywhere.
  */
 class BrushKeys(context: Context) {

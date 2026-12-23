@@ -58,7 +58,7 @@ data class BrushState(
     val brushHeadWearPercent: Int? = null,
     /** Score the brush gave the last brushing session, for brushes that rate it (e.g. Xiaomi). */
     val brushingScore: Int? = null,
-    /** Brushes that broadcast encrypted: whether Bürstli can read them. Null until it matters. */
+    /** Brushes that need a key: whether Bürstli can read them. Null until it matters. */
     val keyStatus: KeyStatus? = null,
     /** Time left until the brush suggests a new head, for brushes that count it (e.g. Oral-B). */
     val brushHeadLeft: BrushHeadLeft? = null,
@@ -90,10 +90,10 @@ data class BrushState(
 }
 
 enum class KeyStatus {
-    /** The brush broadcasts encrypted and Bürstli has no key for it. */
+    /** The brush can only be read with a key, and Bürstli has none for it. */
     MISSING,
 
-    /** The key doesn't decrypt the brush's broadcasts (e.g. the brush was set up again). */
+    /** The key doesn't fit this brush (e.g. it was set up again). */
     WRONG,
 
     /** The key works. */

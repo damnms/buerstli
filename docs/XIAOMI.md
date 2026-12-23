@@ -3,8 +3,9 @@
 Status: Bürstli **recognizes** every toothbrush in Xiaomi Home and offers the "help out" report.
 The **T500**, **T700/T700i** and **T501** have experimental drivers that only **listen** to their
 broadcasts; the T700 and T501 broadcast encrypted and need the brush's [bindkey](#bindkey), which
-the user enters. Bürstli sends **no command** to any Xiaomi brush. Nobody has tested anything below with
-Bürstli yet. This file keeps what is known, what is only assumed, and what the first report
+the user enters. The **MES613** broadcasts no values: its experimental driver connects for a moment, logs
+in with the brush's [token](#token) and reads. Bürstli **changes nothing** on any Xiaomi brush. Nobody has
+tested anything below with Bürstli yet. This file keeps what is known, what is only assumed, and what the first report
 should answer.
 
 ## What Bürstli shows
@@ -13,11 +14,13 @@ should answer.
 |---|---|---|---|
 | Mi Smart Electric Toothbrush T500 | MiBeacon product id | 🧪 experimental, listens only; the brush must have been set up with Mi Home once | brushing/off, score of the last session, battery level, brush head wear |
 | T700, T700i, T501 | MiBeacon product id | 🧪 experimental, listens only; they broadcast encrypted, so Bürstli needs the brush's [key](#bindkey) | brushing/off, score of the last session, and whatever else the brush broadcasts |
-| Pro models, kids, partner brands in Mi Home (21 more models) | MiBeacon product id | 🔍 recognized, not supported yet (most broadcast encrypted) | a report |
+| Smart Servo-oscillation Electric Toothbrush Pro, EU (MES613) | MiBeacon product id | 🧪 experimental, read-only; connects for a moment and needs the brush's [token](#token) | battery, charging, firmware; more in the nerd log |
+| Pro models, kids, partner brands in Mi Home (20 more models) | MiBeacon product id | 🔍 recognized, not supported yet (most broadcast encrypted) | a report |
 
 ## Drivers: what they read
 
-All Xiaomi drivers are passive (`XiaomiPassiveDriver`): no connection. Frame layout and object ids as documented by
+The drivers for the T500, T700 and T501 are passive (`XiaomiPassiveDriver`): no connection. The MES613
+is different, see [its own section](#mes613-login-and-encrypted-messages). Frame layout and object ids as documented by
 [xiaomi-ble](https://github.com/Bluetooth-Devices/xiaomi-ble) (Home Assistant's built-in Xiaomi
 parser) and [ble_monitor](https://github.com/custom-components/ble_monitor), studied, not copied.
 
@@ -80,6 +83,97 @@ them and has no rights or duties regarding them. Whoever uses them does so under
 
 Bürstli stores the key per Bluetooth address in the app's private storage (no backup), never logs it
 and never sends it anywhere. When it doesn't fit, Bürstli says so and asks again.
+
+## MES613: login and encrypted messages
+
+`XiaomiMes613Driver`, product id `0x7B27`, from [issue #17](https://github.com/damnms/buerstli/issues/17).
+Everything here comes from [El3ctro99/MES613-BLE-SDK](https://github.com/El3ctro99/MES613-BLE-SDK) v0.1.0
+(GPL-3.0-only), whose author worked it out on a real MES613, firmware 2.1.3_1160. Its login and framing build
+on [hass-miot-ble](https://github.com/orangeboyChen/hass-miot-ble) (MIT). Both were studied, not copied;
+Bürstli's tests use the SDK's synthetic test vectors.
+
+**Why a connection.** Three reports from the owner, one timed to catch switching on and off, show an empty broadcast (frame
+control `0x5910`: V5, not encrypted, bound, standard auth, no data) and no notifications without a login. The
+brush has neither `0x0013` nor `0x0014`, so Mi Home's way to the beacon key ([below](#what-mi-home-does-from-the-app-verified-in-its-code))
+doesn't exist here.
+
+**When Bürstli connects.** It listens for the brush, connects once the owner entered the token, reads
+everything once and disconnects (`wantsPoll`, as with Oral-B). Only if the broadcast says V5, bound, standard
+auth, not mesh.
+
+**Characteristics** (service `0xFE95`): `0x0010` control, `0x0019` login, `0x001A` messages to the brush,
+`0x001B` messages from the brush; all four are written without confirmation and notify. `0x0004` is the
+firmware as text and needs no login. Bürstli asks for an MTU of 247: the brush's proof doesn't fit the
+smallest packets.
+
+**Messages in parts** (`MiParcels`), the same in both directions:
+
+| Step | Bytes |
+|---|---|
+| announce | `00 00 00 kind count(2, LE)` |
+| go ahead | `00 00 01 01` |
+| part, numbered from 1 | `number(2, LE)`, up to 18 bytes |
+| received | `00 00 01 00` |
+| short form instead, brush only | `00 00 02 kind`, message; answered with `00 00 03 00` |
+
+**Login** (`MiLoginKeys`), with the 12-byte token, which itself is never sent:
+
+1. Write `24 00 00 00` to `0x0010`; send 16 random bytes A on `0x0019`, kind `0x0B`.
+2. The brush sends 16 random bytes B (kind `0x0D`) and its proof (kind `0x0C`, 32 bytes).
+3. HKDF-SHA256, secret = token, salt = A + B, info = `mible-login-info`, 40 bytes: brush key (16), app key
+   (16), brush IV (4), app IV (4).
+4. The brush's proof must be HMAC-SHA256(brush key, B + A). If not, the token is wrong: Bürstli stops here.
+5. Send HMAC-SHA256(app key, A + B), kind `0x0A`. The brush answers `21 00 00 00` on `0x0010`.
+
+**Encrypted messages**, kind `0x00`: counter (2, LE), ciphertext, tag (4). AES-CCM with the sender's key, no
+associated data, nonce = sender's IV, `00 00 00 00`, counter (2, LE), `00 00`. Each side counts for itself;
+Bürstli starts at 0 and accepts only rising numbers.
+
+**Inside** (`MiotMessages`): length, `20`, id, `00`, opcode, data. Opcodes: `F0` opens the session (`05 20 B1
+00 F0`, answered the same), `02` asks for properties (count, then service and property (2, LE) of each),
+`03` is the answer (count, then service, property, status (2), length, type, value). `04` would be an event;
+`00` sets a value, which Bürstli deliberately can't build. Types: `00` on/off, `10` one byte, `30` two bytes.
+
+**Properties.** Bürstli asks in the groups and order the SDK's author uses on his brush:
+
+| Property | Meaning | Seen on the brush | In Bürstli |
+|---|---|---|---|
+| 3/1003 | battery, percent | 72 | battery |
+| 4/1041 | brush head: called percent, but 179 was seen; perhaps uses left | 179 | log only |
+| 3/1034 | 0 not charging, 1 charging, 2 full (1 and 2 only from Xiaomi's description) | 0 | charging, if 1 |
+| 7/4 | personal mode: surface recognition | 0 and 1 | log only |
+| 7/5, 7/2 | personal and deep mode: seconds | yes | log only |
+| 7/6 | personal mode: strength, 81–90 = level 1–10 | 86, 88, 90 | log only |
+| 7/7, 7/8 | personal mode: angle, speed; 81 = level 1, 85 = level 5 | 81, 85 | log only |
+
+The SDK lists more properties from Xiaomi's description that nobody has read yet, among them the mode (2/2) and
+the brushing state (6/4). Its author can also change 7/4, 7/6, 7/7 and 7/8 and confirmed it by reading back; Bürstli
+doesn't, until reading is confirmed.
+
+**Not known**
+
+- Whether Xiaomi Home goes on without a new pairing after such a login. The login sends no setup command, so it
+  should; nobody has checked it step by step.
+- How live data works: with Xiaomi Home connected, the brush sent something on `0x001B` about once a second while
+  brushing. Whether it does so by itself after a login, or was asked, is open. Bürstli logs every message it
+  didn't ask for.
+- Setting up the brush without Xiaomi: the SDK's author got as far as the key exchange; then the brush wants a
+  certificate signed by Xiaomi's cloud ("Mijia Cloud"). So the idea [below](#the-idea-bind-locally-without-the-cloud)
+  probably doesn't work for this model.
+- Whether the sister models (`24pgl`, `24pkr`, `24p`) speak the same. They stay recognized only.
+
+## Token
+
+For the MES613. The token is made when the brush is set up with Xiaomi Home: 12 bytes, 24 characters (0–9,
+a–f). It is **not** the 32-character bindkey. It changes when the brush is set up again.
+
+**How to get it isn't confirmed yet.** The owner in issue #17 doesn't remember where his came from. Worth a try, with
+the same remarks as for the [bindkey](#bindkey): the Xiaomi Cloud Tokens Extractor lists a token for the devices of
+an account. If you try it, please tell us in the issue whether it had 24 characters and Bürstli took it.
+**Never post the token itself.**
+
+Bürstli stores it like the bindkey: only on the phone, never logged, never sent, not even to the brush. The nerd log
+shows the encrypted login messages; they are of no use without the token.
 
 ## What is known (and where from)
 
@@ -204,9 +298,14 @@ Owners must know this before they start.
 
 ## Rules
 
+Other people's code, like Mi Home's, may be studied to understand the protocol. Bürstli then implements it on
+its own and copies no code, neither from Mi Home nor from other projects; the source is always named.
+
+Logging in to a brush that is already set up, with the token its owner has, uses the binding and doesn't change it.
+That is a handshake for reading and fine under ADR-6.
+
 Binding changes the brush (new keys, no longer bound to Mi Home), so under **ADR-6** it is not
-allowed for an experimental driver: nothing is implemented until an owner tests it with Bürstli. Bürstli implements from the protocol descriptions only and copies
-no code, neither from Mi Home nor from other projects.
+allowed for an experimental driver: nothing is implemented until an owner tests it with Bürstli.
 
 ## To check on a real brush
 
@@ -217,6 +316,13 @@ From a T700, T700i or T501 with its key: does the key work, and what does Bürst
 especially: nobody knows yet which objects it sends. A report can't tell, it records the frames
 encrypted. The **nerd log** can: with a working key, Bürstli writes every decrypted frame into it
 (`decrypted: object 0x… = …`, unknown objects marked), once per frame. Brush, then copy the log.
+
+From an MES613 with its token:
+
+1. Does Bürstli show battery and firmware, and does the battery match Xiaomi Home?
+2. On the charger: does it say "charging"?
+3. Does Xiaomi Home connect again afterwards, without a new pairing?
+4. The nerd log: which values were read, and are there messages Bürstli didn't ask for?
 
 From any Xiaomi brush, the current report already records everything needed, without sending a
 command:

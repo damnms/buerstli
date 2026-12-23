@@ -31,25 +31,39 @@ internal class AndroidBrushLink(
 
     private val mutex = Mutex()
     @Volatile private var pending: CompletableDeferred<ByteArray>? = null
+    @Volatile private var waitingForMtu = false
 
     override suspend fun read(characteristic: UUID): ByteArray =
         operation("read ${characteristic.short()}") { gatt.readCharacteristic(find(characteristic)) }
 
-    override suspend fun write(characteristic: UUID, data: ByteArray) {
+    override suspend fun write(characteristic: UUID, data: ByteArray) =
+        writeAs(BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT, characteristic, data)
+
+    override suspend fun writeWithoutResponse(characteristic: UUID, data: ByteArray) =
+        writeAs(BluetoothGattCharacteristic.WRITE_TYPE_NO_RESPONSE, characteristic, data)
+
+    private suspend fun writeAs(type: Int, characteristic: UUID, data: ByteArray) {
         operation("write ${characteristic.short()} ${data.hex()}") {
             val ch = find(characteristic)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                gatt.writeCharacteristic(ch, data, BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT) ==
-                    BluetoothStatusCodes.SUCCESS
+                gatt.writeCharacteristic(ch, data, type) == BluetoothStatusCodes.SUCCESS
             } else {
                 @Suppress("DEPRECATION")
-                ch.writeType = BluetoothGattCharacteristic.WRITE_TYPE_DEFAULT
+                ch.writeType = type
                 @Suppress("DEPRECATION")
                 ch.value = data
                 @Suppress("DEPRECATION")
                 gatt.writeCharacteristic(ch)
             }
         }
+    }
+
+    override suspend fun requestMtu(mtu: Int): Int {
+        val answer = operation("longer packets ($mtu)") {
+            waitingForMtu = true
+            gatt.requestMtu(mtu)
+        }
+        return ((answer[0].toInt() and 0xFF) shl 8) or (answer[1].toInt() and 0xFF)
     }
 
     override suspend fun enableNotifications(characteristic: UUID) {
@@ -69,6 +83,14 @@ internal class AndroidBrushLink(
                 gatt.writeDescriptor(cccd)
             }
         }
+    }
+
+    /** Called from GATT callbacks. Android may also report a size nobody here asked for. */
+    fun mtuChanged(mtu: Int, status: Int) {
+        if (!waitingForMtu) return
+        waitingForMtu = false
+        if (status == BluetoothGatt.GATT_SUCCESS) complete(byteArrayOf((mtu ushr 8).toByte(), mtu.toByte()))
+        else fail("GATT status $status")
     }
 
     /** Called from GATT callbacks. */
@@ -108,6 +130,7 @@ internal class AndroidBrushLink(
             throw e
         } finally {
             pending = null
+            waitingForMtu = false
         }
     }
 

@@ -101,6 +101,8 @@
     <string name="info_brushing_time">Brushing time</string>
     <string name="key_title">This brush broadcasts encrypted</string>
     <string name="key_missing">Bürstli can only read it with the brush\'s key (%1$d characters, the \"bindkey\"). With it, Bürstli still only listens and sends nothing to the brush. The key stays on this phone.</string>
+    <string name="key_login_title">This brush wants a login</string>
+    <string name="key_login_missing">It broadcasts no values. With its token (%1$d characters, not the longer \"bindkey\"), Bürstli connects for a moment, logs in and reads. It changes no settings and doesn\'t pair the brush anew. The token stays on this phone.</string>
     <string name="key_wrong">The key doesn\'t fit. It changes when the brush is set up again in the vendor\'s app – enter the new one.</string>
     <string name="key_label">Key</string>
     <string name="key_save">Save</string>
@@ -128,6 +130,7 @@
     <string name="sector_of">%1$d of %2$d</string>
     <string name="passive_note">Bürstli mostly listens to what this brush broadcasts. Only for battery, history, the brush head reminder and the settings below, which it doesn\'t broadcast, Bürstli connects for a moment while the brush is idle.</string>
     <string name="passive_only_note">Bürstli only listens to what this brush broadcasts. It never connects to it.</string>
+    <string name="passive_login_note">Bürstli waits until this brush is awake, connects for a moment to read, and lets go again. Close Xiaomi Home first: the brush talks to only one app at a time.</string>
     <string name="switch_deep_clean">Deep clean</string>
     <string name="switch_anti_splash">Anti-splash</string>
     <string name="switch_power_ramp_up">3-second power ramp-up</string>

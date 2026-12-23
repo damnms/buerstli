@@ -38,13 +38,13 @@ Rules, enforced by Gradle module boundaries:
 | **Model** | A brush type with one protocol, e.g. Laifen Wave (LFTB01). |
 | **Driver** | Code that recognizes a model and speaks its protocol. One per protocol. |
 | **Session** | A live conversation with one brush: over a connection, or by listening to its advertisements (passive drivers). |
-| **Passive driver** | Listens to what the brush broadcasts (e.g. Oral-B, Xiaomi). Some (Oral-B, `connectsBriefly`) need a value the brush doesn't broadcast: the session asks for a short connection (`wantsPoll`), reads it in `poll` and lets go; how often the adapter tries is the adapter's business. Others (Xiaomi) never connect. Read-only by nature. |
+| **Passive driver** | Listens to what the brush broadcasts (e.g. Oral-B, Xiaomi). Some (Oral-B, `connectsBriefly`) need a value the brush doesn't broadcast: the session asks for a short connection (`wantsPoll`), reads it in `poll` and lets go; how often the adapter tries is the adapter's business. Others (Xiaomi's T series) never connect. |
 | **Mode** | A brushing program on the brush (Mode 1, 2, …). |
 | **Parameter** | A knob of a mode: strength, range, speed, … |
 | **Capabilities** | What a model can do; the UI is generated from them. |
 | **Support level** | `VERIFIED` = tested on real hardware, otherwise `EXPERIMENTAL`. |
 | **Known brush** | A brush Bürstli recognizes but has no driver for. |
-| **Key** | A secret the owner enters so Bürstli can read a brush that broadcasts encrypted (Xiaomi's bindkey). Stays on the phone. |
+| **Key** | A secret the owner enters so Bürstli can read a brush: to decrypt its broadcasts (Xiaomi's bindkey) or to log in to it (Xiaomi's token), see `KeyKind`. Stays on the phone. |
 | **Capture report** | What Bürstli recorded from a brush, read-only, for building or checking its driver. |
 
 ## Decisions
@@ -71,7 +71,8 @@ brush, so Bürstli keeps nothing of them. The one thing it stores is the keys ow
 **ADR-5: The driver interface follows reality, not speculation.** It was shaped by the first
 protocol, the Laifen Wave's, and changes only when a real brand doesn't fit: passive drivers came
 with Oral-B, short connections (`wantsPoll`) with its battery, keys with Xiaomi's encrypted
-broadcasts. Nothing is added for a brand that might come.
+broadcasts, logging in with one (`KeyKind.LOGIN`), longer packets and unconfirmed writes with its MES613.
+Nothing is added for a brand that might come.
 
 **ADR-6: Experimental drivers only on verified research, and they never change the brush.** A
 driver may be added without a Bürstli tester if its protocol was documented *and verified on real
@@ -91,7 +92,8 @@ be read at all without messages (a handshake, subscribing, asking for values, ac
 arrived). An experimental driver may send those, but only the messages the verified
 implementation sends on real brushes for reading. Anything that changes the brush stays excluded:
 settings, modes, resets, firmware, flight mode, and vendor-level binding that replaces the vendor
-app's pairing (e.g. Xiaomi's). Standard Bluetooth pairing through Android, which the user
+app's pairing (e.g. Xiaomi's). Logging in with a key the owner already has, on top of an existing
+binding, is a handshake and not such a change (Xiaomi MES613). Standard Bluetooth pairing through Android, which the user
 confirms, is not such a change. When in doubt, it counts as a change.
 
 Exception, decided by the maintainer: the experimental Sonicare driver also switches the mode and

@@ -39,7 +39,7 @@ class BrushViewModel(app: Application) : AndroidViewModel(app) {
     private val keys = BrushKeys(app)
 
     init {
-        // A brush that broadcasts encrypted gets its stored key as soon as Bürstli listens to it.
+        // A brush that needs a key gets the stored one as soon as Bürstli listens to it.
         viewModelScope.launch {
             connection.collect { c ->
                 if (c is Connection.Connected && c.driver.key != null) c.session.setKey(keys.load(c.device.address))
@@ -55,6 +55,7 @@ class BrushViewModel(app: Application) : AndroidViewModel(app) {
         keys.save(c.device.address, key)
         diagnostics.log("key saved (${spec.bytes} bytes)") // never the key itself
         c.session.setKey(key)
+        connector.keyChanged()
         return true
     }
 

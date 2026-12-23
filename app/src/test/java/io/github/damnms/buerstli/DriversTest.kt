@@ -9,6 +9,7 @@ import io.github.damnms.buerstli.drivers.laifen.LaifenWaveV1Driver
 import io.github.damnms.buerstli.drivers.oclean.OcleanDriver
 import io.github.damnms.buerstli.drivers.oralb.OralBPassiveDriver
 import io.github.damnms.buerstli.drivers.sonicare.SonicareClassicDriver
+import io.github.damnms.buerstli.drivers.xiaomi.XiaomiMes613Driver
 import io.github.damnms.buerstli.drivers.xiaomi.XiaomiT500Driver
 import io.github.damnms.buerstli.drivers.xiaomi.XiaomiT501Driver
 import io.github.damnms.buerstli.drivers.xiaomi.XiaomiT700Driver
@@ -96,7 +97,7 @@ class DriversTest {
     fun `Xiaomi toothbrushes are recognized by their product id`() {
         // Every toothbrush pd_id in Mi Home's device catalog (docs/XIAOMI.md), except those with a driver.
         listOf(
-            0x01A1, 0x7B27, 0x7B2A, 0x8E95, // EU catalog
+            0x01A1, 0x7B2A, 0x8E95, // EU catalog
             0x0440, 0x10C5, 0x1FF3, 0x4DD8, 0x6800, 0x6F5B, 0x759B, 0x7B29, // other regions
             0x00CE, 0x05A1, 0x1767, 0x2A24, 0x3097, 0x30C6, 0x3228, 0x33E2, 0x342F, // partner brands
         ).forEach {
@@ -114,6 +115,11 @@ class DriversTest {
         assertEquals(Recognition.Supported(XiaomiT700Driver), recognize(miBeacon(0x0806)))
         assertEquals(Recognition.Supported(XiaomiT700Driver), recognize(miBeacon(0x1790)))
         assertEquals(Recognition.Supported(XiaomiT501Driver), recognize(miBeacon(0x3B94)))
+    }
+
+    @Test
+    fun `the Xiaomi MES613 gets the experimental driver that logs in`() {
+        assertEquals(Recognition.Supported(XiaomiMes613Driver), recognize(miBeacon(0x7B27)))
     }
 
     @Test

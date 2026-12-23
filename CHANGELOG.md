@@ -6,6 +6,10 @@ All notable changes to Bürstli are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Xiaomi Electric Toothbrush Pro MES613, experimental, read-only: battery, charging and firmware,
+  with the brush's token – thanks to El3ctro99's research!
+
 ### Changed
 - Oral-B: Bürstli understands the brush's live pressure (too low, fine, too high, as its ring
   shows it). Shown once connecting while brushing is confirmed to work.

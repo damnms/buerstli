@@ -16,14 +16,23 @@ data class Advertisement(
 )
 
 /**
- * A key the user can enter for a brush that broadcasts encrypted (e.g. Xiaomi's bindkey).
- * Bürstli only reads with it; it never sends the key anywhere.
+ * A key the user can enter for a brush that can't be read without one (e.g. Xiaomi's bindkey).
+ * Bürstli only reads with it; it never sends the key anywhere, not even to the brush.
  */
 data class KeySpec(
     val bytes: Int,
     /** Where the user learns how to get the key. */
     val helpUrl: String,
+    val kind: KeyKind = KeyKind.BROADCAST,
 )
+
+enum class KeyKind {
+    /** Decrypts what the brush broadcasts; Bürstli just listens. */
+    BROADCAST,
+
+    /** Logs in to the brush over a connection. */
+    LOGIN,
+}
 
 /**
  * Port to a connected brush. Implemented by the Bluetooth adapter in the app and by fakes
@@ -32,6 +41,10 @@ data class KeySpec(
 interface BrushLink {
     suspend fun read(characteristic: UUID): ByteArray
     suspend fun write(characteristic: UUID, data: ByteArray)
+    /** For characteristics that take values only without a confirmation from the brush. */
+    suspend fun writeWithoutResponse(characteristic: UUID, data: ByteArray) = write(characteristic, data)
+    /** Asks for longer packets than Bluetooth's smallest (23) and returns what brush and phone agreed on. */
+    suspend fun requestMtu(mtu: Int): Int = 23
     /** Notifications or indications, whichever the characteristic offers. */
     suspend fun enableNotifications(characteristic: UUID)
 }
@@ -41,6 +54,7 @@ object NoLink : BrushLink {
     private fun none(): Nothing = throw java.io.IOException("passive driver: no connection")
     override suspend fun read(characteristic: UUID): ByteArray = none()
     override suspend fun write(characteristic: UUID, data: ByteArray) = none()
+    override suspend fun requestMtu(mtu: Int): Int = none()
     override suspend fun enableNotifications(characteristic: UUID) = none()
 }
 
@@ -52,7 +66,7 @@ interface ToothbrushDriver {
 
     fun recognizes(advertisement: Advertisement): Boolean
 
-    /** Non-null if the user can enter a key to read this brush's encrypted broadcasts. */
+    /** Non-null if the user can enter a key to read this brush, see [KeyKind]. */
     val key: KeySpec? get() = null
 
     /** Some brushes need Bluetooth pairing; Android then asks the user once. */
@@ -95,7 +109,8 @@ interface BrushSession {
 
     /**
      * What the session saw that the raw log can't show (e.g. decrypted data), for the diagnostics
-     * log. Returns each note once; the adapter asks after every advertisement (passive sessions).
+     * log. Returns each note once; the adapter asks after every advertisement and every short
+     * connection (passive sessions).
      */
     fun takeNotes(): List<String> = emptyList()
 

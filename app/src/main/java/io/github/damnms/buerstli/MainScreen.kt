@@ -61,6 +61,7 @@ import androidx.compose.ui.unit.dp
 import io.github.damnms.buerstli.ble.Connection
 import io.github.damnms.buerstli.domain.BrushState
 import io.github.damnms.buerstli.domain.CommandResult
+import io.github.damnms.buerstli.domain.KeyKind
 import io.github.damnms.buerstli.domain.KeySpec
 import io.github.damnms.buerstli.domain.KeyStatus
 import io.github.damnms.buerstli.domain.Light
@@ -688,18 +689,19 @@ private fun PickerContent(nearby: List<Nearby>, actions: Actions) {
     }
 }
 
-/** The brush broadcasts encrypted: why Bürstli shows nothing, and where the key goes. */
+/** The brush can't be read without a key: why Bürstli shows nothing, and where the key goes. */
 @Composable
 private fun KeyCard(spec: KeySpec, status: KeyStatus, actions: Actions) {
     var text by rememberSaveable { mutableStateOf("") }
     var invalid by rememberSaveable { mutableStateOf(false) }
     val uriHandler = LocalUriHandler.current
     val chars = spec.bytes * 2
+    val login = spec.kind == KeyKind.LOGIN
     InfoCard {
-        Text(stringResource(R.string.key_title), style = MaterialTheme.typography.titleMedium)
+        Text(stringResource(if (login) R.string.key_login_title else R.string.key_title), style = MaterialTheme.typography.titleMedium)
         Text(
             if (status == KeyStatus.WRONG) stringResource(R.string.key_wrong)
-            else stringResource(R.string.key_missing, chars),
+            else stringResource(if (login) R.string.key_login_missing else R.string.key_missing, chars),
         )
         OutlinedTextField(
             value = text,
@@ -746,7 +748,13 @@ private fun ExperimentalNote(driver: ToothbrushDriver, actions: Actions) {
         )
         if (driver.passive) {
             Text(
-                stringResource(if (driver.connectsBriefly) R.string.passive_note else R.string.passive_only_note),
+                stringResource(
+                    when {
+                        driver.key?.kind == KeyKind.LOGIN -> R.string.passive_login_note
+                        driver.connectsBriefly -> R.string.passive_note
+                        else -> R.string.passive_only_note
+                    },
+                ),
                 style = MaterialTheme.typography.bodySmall,
             )
         }

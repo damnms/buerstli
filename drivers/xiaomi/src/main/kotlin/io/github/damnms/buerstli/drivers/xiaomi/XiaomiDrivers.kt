@@ -5,6 +5,7 @@ import io.github.damnms.buerstli.domain.BrushLink
 import io.github.damnms.buerstli.domain.BrushModel
 import io.github.damnms.buerstli.domain.BrushSession
 import io.github.damnms.buerstli.domain.Capabilities
+import io.github.damnms.buerstli.domain.KeyKind
 import io.github.damnms.buerstli.domain.KeySpec
 import io.github.damnms.buerstli.domain.SupportLevel
 import io.github.damnms.buerstli.domain.ToothbrushDriver
@@ -40,3 +41,27 @@ object XiaomiT700Driver : XiaomiPassiveDriver("Electric Toothbrush T700", setOf(
 
 /** Smart Electric Toothbrush T501, global version (soocare.toothbrush.2501): encrypted. */
 object XiaomiT501Driver : XiaomiPassiveDriver("Smart Electric Toothbrush T501", setOf(0x3B94), encrypted = true)
+
+/**
+ * Mijia Smart Servo-oscillation Electric Toothbrush Pro, EU version (MES613, xiaomi.toothbrush.24peu).
+ * It broadcasts no values: Bürstli connects for a moment, logs in with the brush's token and reads.
+ */
+object XiaomiMes613Driver : ToothbrushDriver {
+    private val productIds = setOf(0x7B27)
+
+    override val model = BrushModel(brand = "Xiaomi", name = "Electric Toothbrush Pro MES613")
+    override val supportLevel = SupportLevel.EXPERIMENTAL
+    override val capabilities = Capabilities(modes = emptyList())
+    override val passive = true
+    override val connectsBriefly = true
+    override val key = KeySpec(
+        bytes = 12,
+        helpUrl = "https://github.com/damnms/buerstli/blob/main/docs/XIAOMI.md#token",
+        kind = KeyKind.LOGIN,
+    )
+
+    override fun recognizes(advertisement: Advertisement): Boolean =
+        advertisement.serviceData[MiBeaconCodec.SERVICE]?.let(MiBeaconCodec::productId) in productIds
+
+    override fun open(link: BrushLink): BrushSession = XiaomiLoginSession(productIds)
+}
