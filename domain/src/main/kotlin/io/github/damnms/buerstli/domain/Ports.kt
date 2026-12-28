@@ -101,6 +101,13 @@ interface BrushSession {
     /** Handshake: subscribe, read initial state. */
     suspend fun start()
 
+    /**
+     * Runs beside [start] and for as long as the connection lasts, for protocols where the brush
+     * expects an answer to what it sends (e.g. Sonicare's Condor: every packet is acknowledged).
+     * The adapter cancels it when the connection ends.
+     */
+    suspend fun keepUp() {}
+
     /** Called by the adapter for every notification the brush sends. */
     fun onNotification(characteristic: UUID, value: ByteArray)
 
@@ -115,8 +122,8 @@ interface BrushSession {
 
     /**
      * What the session saw that the raw log can't show (e.g. decrypted data), for the diagnostics
-     * log. Returns each note once; the adapter asks after every advertisement and every short
-     * connection (passive sessions).
+     * log. Returns each note once; the adapter asks after [start], or, for passive sessions, after
+     * every advertisement and every short connection.
      */
     fun takeNotes(): List<String> = emptyList()
 

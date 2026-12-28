@@ -31,7 +31,7 @@ object SonicareClassicDriver : ToothbrushDriver {
     override val changesBrush = true
 
     override fun recognizes(advertisement: Advertisement): Boolean {
-        // The 7100 series only offers the different "Condor" protocol.
+        // The 7100 series only offers the different "Condor" protocol: SonicareCondorDriver.
         if (SonicareCodec.CONDOR_SERVICE in advertisement.serviceUuids &&
             SonicareCodec.SERVICE !in advertisement.serviceUuids
         ) return false

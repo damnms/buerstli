@@ -252,18 +252,6 @@ internal class SonicareSession(
         }
     }
 
-    /** Some models need pairing; the first attempts fail while Android asks the user. */
-    private suspend fun withPairingRetry(block: suspend () -> Unit) {
-        repeat(PAIRING_ATTEMPTS - 1) {
-            try {
-                return block()
-            } catch (_: IOException) {
-                delay(PAIRING_RETRY_MS)
-            }
-        }
-        block()
-    }
-
     private companion object {
         val SUBSCRIBE = listOf(BRUSHING_STATE, BRUSHING_MODE, BRUSHING_TIME, ROUTINE_LENGTH, INTENSITY, BATTERY)
         val READ = listOf(
@@ -276,7 +264,5 @@ internal class SonicareSession(
         const val CONFIRM_INTERVAL_MS = 300L
         const val MAX_SESSIONS = 30
         const val HISTORY_BUDGET_MS = 8_000L
-        const val PAIRING_ATTEMPTS = 4
-        const val PAIRING_RETRY_MS = 3_000L
     }
 }

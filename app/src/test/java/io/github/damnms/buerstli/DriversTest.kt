@@ -9,6 +9,7 @@ import io.github.damnms.buerstli.drivers.laifen.LaifenWaveV1Driver
 import io.github.damnms.buerstli.drivers.oclean.OcleanDriver
 import io.github.damnms.buerstli.drivers.oralb.OralBPassiveDriver
 import io.github.damnms.buerstli.drivers.sonicare.SonicareClassicDriver
+import io.github.damnms.buerstli.drivers.sonicare.SonicareCondorDriver
 import io.github.damnms.buerstli.drivers.xiaomi.XiaomiMes613Driver
 import io.github.damnms.buerstli.drivers.xiaomi.XiaomiT500Driver
 import io.github.damnms.buerstli.drivers.xiaomi.XiaomiT501Driver
@@ -57,12 +58,19 @@ class DriversTest {
     }
 
     @Test
-    fun `Sonicare 7100 (Condor only) and unnamed Philips devices stay recognized but unsupported`() {
-        val condor = UUID.fromString("e50ba3c0-af04-4564-92ad-fef019489de6")
+    fun `Sonicare 7100 (Condor only) gets its own driver, although it has the same name`() {
+        val condor = Recognition.Supported(SonicareCondorDriver)
+        val service = UUID.fromString("e50ba3c0-af04-4564-92ad-fef019489de6")
+        assertEquals(condor, recognize(Advertisement("Philips Sonicare", listOf(service))))
+        // The manufacturer data of an HX742X (issue #18), should the service be missing.
         assertEquals(
-            Recognition.Unsupported("Philips Sonicare"),
-            recognize(Advertisement("Philips Sonicare", listOf(condor))),
+            condor,
+            recognize(Advertisement("Philips Sonicare", manufacturerData = mapOf(0x01DD to "Condor".toByteArray()))),
         )
+    }
+
+    @Test
+    fun `unnamed Philips devices stay recognized but unsupported`() {
         assertEquals(
             Recognition.Unsupported("Philips Sonicare"),
             recognize(Advertisement(null, manufacturerData = mapOf(477 to byteArrayOf(1)))),

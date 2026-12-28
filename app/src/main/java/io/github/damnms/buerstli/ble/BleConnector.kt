@@ -80,6 +80,9 @@ class BleConnector(
     private var gatt: BluetoothGatt? = null
     private var link: AndroidBrushLink? = null
     private var session: BrushSession? = null
+
+    /** Handshake and [BrushSession.keepUp] of the current connection; ends with it. */
+    private var conversation: Job? = null
     private var scanCallback: ScanCallback? = null
     private var scanTimeout: Job? = null
     private var unsupportedGrace: Job? = null
@@ -438,6 +441,8 @@ class BleConnector(
     }
 
     private fun closeGatt() {
+        conversation?.cancel()
+        conversation = null
         link?.fail("closed")
         gatt?.close()
         gatt = null
@@ -470,6 +475,8 @@ class BleConnector(
             g.close()
             scope.launch {
                 if (gatt === g) {
+                    conversation?.cancel()
+                    conversation = null
                     gatt = null
                     link = null
                     session = null
@@ -489,12 +496,16 @@ class BleConnector(
             val s = driver.open(l)
             link = l
             session = s
-            scope.launch {
+            conversation = scope.launch {
+                val keepingUp = launch { s.keepUp() }
                 try {
                     s.start()
+                    s.takeNotes().forEach { diag.log(it) }
                     diag.log("ready")
                     _state.value = Connection.Connected(name, driver, s, g.device)
                 } catch (e: IOException) {
+                    keepingUp.cancel()
+                    s.takeNotes().forEach { diag.log(it) }
                     diag.log("handshake FAILED: ${e.message}")
                     _state.value = Connection.Unsupported(name)
                     g.disconnect()

@@ -31,7 +31,7 @@ Bluetooth, and that's it — the app doesn't even have the permission to access 
 | | other Oclean models | 🧪 experimental | model, battery |
 | [Oral-B](docs/ORAL-B.md) | iO, Genius, Smart, Pro, Triumph | 🧪 experimental | status, mode, pressure, battery, brushing history; changing modes on the button, area timer, ring colour, brush head reminder, lights |
 | [Philips Sonicare](docs/SONICARE.md) | DiamondClean, Prestige, ExpertClean, Kids, … | 🧪 experimental ¹ | battery, mode, intensity, brush head; switching mode and intensity |
-| | 7100 (HX742X) | 🔍 recognized | a report – tester wanted |
+| | 6500, 7100 (HX741X, HX742X) | 🧪 experimental | battery, status, mode, intensity, brushing time, brush head |
 | [Xiaomi](docs/XIAOMI.md) | T500, T700, T700i, T501 | 🧪 experimental ² | brushing/off, score of the last session |
 | | Electric Toothbrush Pro MES613 | 🧪 experimental ⁴ | battery, charging, firmware; with the bindkey, battery also without a login |
 | | 20 more models in Mi Home | 🔍 recognized | a report |
@@ -48,7 +48,7 @@ Everything each brush shows, its Bluetooth name and what is still untested: foll
 
 ✅ **tested**: confirmed by an owner with Bürstli. 🧪 **experimental**: built from other people's
 research verified on real brushes, or from what the official app does, not yet tried with Bürstli.
-Experimental drivers only read – except Philips Sonicare, where Bürstli also switches mode and
+Experimental drivers only read – except the classic Philips Sonicare models, where Bürstli also switches mode and
 intensity and sets the clock, as the official app does ([details](docs/SONICARE.md#writing)), and
 the Laifen Wave Pro, where it switches settings and sets the brushing time and the modes
 ([details](docs/LAIFEN.md#wave-pro-writing)), and Oral-B, where it changes the modes on the
@@ -102,9 +102,9 @@ What a report would settle, per brand:
   thanks! New and waiting for a test: area timer on and off, the brush head's age, the lights.
   One report from an older Genius or Smart would settle the rest.
   [What to check](docs/ORAL-B.md#to-check-on-a-real-brush)
-- **Philips Sonicare 7100 (HX742X):** it speaks a different protocol ("Condor"), [written
-  down](docs/SONICARE.md#condor--app) from the official app. A report shows whether it answers the
-  way the app expects – the first step to a driver.
+- **Philips Sonicare 6500 and 7100 (HX741X, HX742X):** they speak a different protocol
+  ("Condor"), and their driver is new. Does it connect, and do battery, mode and brushing time match
+  the brush? [What to check](docs/SONICARE.md#to-check-on-a-condor-brush)
 - **Xiaomi:** the T500, T700, T700i and T501 have drivers that only listen. The T700 and T501
   broadcast encrypted; with the brush's key ([how to get it](docs/XIAOMI.md#bindkey)) Bürstli reads
   them – brush once, then copy the nerd log. **MES613:** reading is confirmed –

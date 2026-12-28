@@ -1,6 +1,7 @@
 # Philips Sonicare: protocol notes
 
-Status: experimental (`SonicareClassicDriver`). Battery, status, mode, intensity, brushing time and
+Status: experimental (`SonicareClassicDriver`; the 6500 and 7100 series have a protocol and a driver of
+their own, see [Condor](#condor)). Battery, status, mode, intensity, brushing time and
 routine length were confirmed on a real brush (see "Seen on a real brush"); the model number, the
 mode names per model, the brushing history, live pressure, setting the clock and switching mode and intensity come
 from the official app and were **not seen on a real brush yet**.
@@ -21,7 +22,7 @@ No code was copied from either; this file describes the protocol in our own word
 | Models | Bluetooth name | Status | Shows |
 |---|---|---|---|
 | classic: DiamondClean, Prestige, ExpertClean, Kids, … | `Philips Sonicare`, `Philips OHC` | 🧪 experimental; ✅ reading confirmed on a DiamondClean 9000 (HX960X) | battery, status, mode, intensity, brushing time, brush head wear; from the official app, untested: model number, firmware, mode names per model, brushing history, live pressure, switching mode and intensity, setting the clock |
-| 7100 (HX742X) | `Philips Sonicare` | 🔍 recognized, not supported yet: a different protocol, [Condor](#condor--app) | a report |
+| 6500, 7100 (HX741X, HX742X) | `Philips Sonicare` | 🧪 experimental, read-only, not tried with Bürstli yet: a different protocol, [Condor](#condor) | battery, status, mode, intensity, brushing time, brush head wear, model number, firmware |
 
 ## Seen on a real brush
 
@@ -40,8 +41,8 @@ the app's table says "Gum Care". Which mode was really set wasn't noted.
   knows `Philips OHC`).
 - Classic service `477ea600-a260-11e4-ae37-0002a5d50001` (psb, app).
 - The 7100 series (HX742X) only offers the Condor service `e50ba3c0-af04-4564-92ad-fef019489de6`
-  (psb); the app has a separate Condor stack for it (see "Condor"). Bürstli leaves those to the
-  report flow.
+  (psb); the app has a separate Condor stack for it, and Bürstli a separate driver (see
+  [Condor](#condor)).
 
 ### Model number – app
 
@@ -246,21 +247,31 @@ Mode, intensity and the clock are an exception to ADR-6: the driver is experimen
 them. The maintainer decided that, so that one test by an owner covers everything; the guards are
 the brush's own list of modes, reading back, and for the clock reading it first.
 
-## Condor – app
+## Condor
 
-The 7100 series (HX741X, HX742X) only offers the Condor service
-`e50ba3c0-af04-4564-92ad-fef019489de6` (psb); which other models use it wasn't checked, the app
-treats xian together with the 7100 series in places. Bürstli has no Condor driver yet; it
-recognizes those brushes and offers a report. Everything below is read from the app 10.21.1,
-nothing was seen on a real brush.
+The newer protocol of the 6500 and 7100 series (HX741X, HX742X) and the Sonicare for Kids HX6600
+(psb): they only offer the Condor service `e50ba3c0-af04-4564-92ad-fef019489de6`, no classic one.
+`SonicareCondorDriver` reads it, experimental and read-only.
 
-Condor has three layers: a byte stream over seven characteristics (reliable, with sequence numbers
-and acks), Condor messages in that stream, and ports with JSON properties in the messages. **No
-encryption on any of them**: the code has no cipher, AES, HMAC or signature (the one hit,
-`core/util/c.java`, turns bytes into Base64 for JSON). There is a `SecurityPort` with `key` and
-`nextKey`, but nothing in the toothbrush code uses it; probably it belongs to Philips' Wi-Fi
-devices on the same stack (Wi-Fi, cloud pairing and backend ports are there too). Whether a 7100
-asks for a key anyway only the brush can tell.
+Sources: the app 10.21.1, and psb as of 2026-12-27, which by now supports these brushes and holds
+captures of a real HX742X with firmware 1.8.20.0. **What was seen on a real brush wins** (ADR-6);
+marked "psb" below. An owner's report for an HX742X (sold as HX742C, same firmware) is in
+[issue #18](https://github.com/damnms/buerstli/issues/18): its services match psb's capture.
+
+Condor has three layers: a byte stream over a few characteristics (reliable, with sequence numbers
+and acks), Condor messages in that stream, and ports with JSON properties in the messages. There is
+no encryption on any of them, only Bluetooth pairing below. (The app's code has a `SecurityPort`
+with `key` and `nextKey`, probably for Philips' Wi-Fi devices; an HX742X doesn't have that port,
+psb.)
+
+### Recognizing and pairing
+
+- The advertisement has the Condor service, and `Condor` as text in Philips' manufacturer data
+  (`0x01DD`; psb, issue #18). The name is `Philips Sonicare`, like the classic models'.
+- The brush wants to be **paired** before it accepts the first subscription; Device Information
+  (model `2A24`, firmware `2A26`) is readable without (psb). Android asks the user when Bürstli
+  subscribes.
+- Its Bluetooth address changes, on some brushes every 15–20 s; a paired phone still knows it (psb).
 
 ### Byte stream
 
@@ -269,57 +280,48 @@ here on the Condor service; the same code also runs on `a651fff1-4074-4131-bce9-
 with `a6510001`–`a6510005` for other Philips devices. The names are the app's; "Rx" and "Tx" are
 from the brush's point of view.
 
-| Char. | Name | App does |
+| Char. | Name | Bürstli does |
 |---|---|---|
 | `e50b0001-af04-4564-92ad-fef019489de6` | Rx | writes its packets (without response) |
-| `e50b0002-…` | Rx ack | subscribes: the brush acknowledges the app's packets |
+| `e50b0002-…` | Rx ack | subscribes: the brush acknowledges Bürstli's packets |
 | `e50b0003-…` | Tx | subscribes: the brush's packets |
 | `e50b0004-…` | Tx ack | writes its acks for the brush's packets (without response) |
-| `e50b0005-…` | protocol configuration | reads (v3 only) |
-| `e50b0006-…` | server configuration | subscribes: the brush's answers while setting up v4 |
-| `e50b0007-…` | client configuration | writes while setting up v4 (without response) |
+| `e50b0005-…` | protocol configuration | nothing: only version 3 has it, an HX742X doesn't (psb, issue #18) |
+| `e50b0006-…` | server configuration | subscribes: the brush's answers while setting up |
+| `e50b0007-…` | client configuration | writes while setting up (without response) |
 
 **Packet:** one header byte, then the payload. Bit 7 the channel (0 or 1), bit 6 "start", bits
 0–5 a sequence number (0–63, then 0 again). Channel 0 carries the Condor messages, channel 1 binary
-data (`protocol/v4/ByteStreamingProtocolV4.java`).
+data (`protocol/v4/ByteStreamingProtocolV4.java`); Bürstli only opens channel 0, like psb.
 
-**Opening a channel:** the app sends a start packet (start bit set, sequence 0, no payload) and
-waits for the brush to acknowledge it with the start bit set on Rx ack. After that the start bit
-is only ever 0 (`internal/ByteStreamingChannel.java`).
+**Setting up**, in this order (psb; the app does the same steps,
+`internal/protocol/ByteStreamingProtocolFactory.java`):
 
-**Sending:** the app's data packets count on from 1 (the start packet was 0). It cuts the data
-into packets of the agreed size (header byte included) and only sends as long as the brush's
-receive buffer (from the configuration) has room; every ack frees the bytes of the packets up to
-it. An ack can cover several packets. While waiting for an ack the app runs a 10-second timer;
-what happens when it runs out wasn't read.
+1. Subscribe to the server configuration. **Nothing else yet:** firmware 1.8.20.0 drops the
+   connection if Tx is subscribed before the version is settled.
+2. Write `03 04` (the versions the app knows) to the client configuration; the brush answers with
+   the version it picked, 4. Bürstli stops at any other.
+3. Subscribe to Tx and Rx ack.
+4. Write `FF FF FF FF` to the client configuration; the brush answers with 3 × u16, little-endian:
+   maximum packet size, receive buffer of channel 0, of channel 1. Bürstli sends at most 20 bytes a
+   packet, what fits into Bluetooth's smallest, as psb does.
+5. Write `40` to Rx (start bit, sequence 0, no payload); the brush acknowledges it.
+6. Send an empty InitializeRequest and wait for the answer.
 
-**Receiving:** a packet with the expected sequence number is accepted (the counter starts at 0,
-so the app expects 0 first) and acknowledged 10 ms later; one ack covers everything received by then. A packet with the
-wrong number is dropped and the last good one acknowledged again. **An ack** is a packet without
-payload: the channel bit and the sequence number of the last packet received, start bit 0 – one
-byte, on Tx ack.
+**Sending:** data packets count on from 1. The app only sends as long as the brush's receive buffer
+has room; Bürstli's messages are at most three packets, one question at a time, so it doesn't
+count (neither does psb).
 
-**Setting up** (`internal/protocol/ByteStreamingProtocolFactory.java`): which of the two versions
-the app uses on a Condor brush is decided in a method jadx couldn't decompile
-(`ByteStreamingServiceHandler.x1`). Since the Condor service has both configuration
-characteristics, probably v4 after negotiating:
+**Receiving:** every packet is acknowledged with one byte on Tx ack: the channel bit and the
+sequence number, start bit 0. If that takes longer than about 250 ms, the brush hangs up (psb), so
+Bürstli does it from `keepUp`, which runs as long as the connection lasts. A packet that comes
+twice is acknowledged twice and read once.
 
-1. Negotiate: write `03 04` (the versions the app supports) to the client configuration; the brush
-   answers with one byte on the server configuration, the version it picked (the app waits 5 s).
-2. v4: write `FF FF FF FF` to the client configuration; the brush answers on the server
-   configuration with up to 6 bytes, 3 × u16: maximum packet size, receive buffer of channel 0, of
-   channel 1 (`protocol/v4/b.java`). The packet size used is the smaller of that and a value from
-   the Bluetooth connection (probably what the MTU allows).
-3. v3 instead: read the protocol configuration, 3 bytes: version (must be 3), incoming and
-   outgoing buffer size in packets, u8 each (`gr/c.java`).
+### Messages
 
-Then channel 0 (and with v4 channel 1) is opened as above.
-
-### Condor messages
-
-A message may span several packets; the app collects the bytes of channel 0 until a message is
+A message may span several packets; the pieces of channel 0 are collected until a message is
 complete (`condor/bluetooth/communication/f.java`). Framing (`e.java`): `FE FF`, one byte message
-type, two bytes payload length (big-endian, Java's default), then the payload.
+type, two bytes payload length (big-endian), then the payload.
 
 | Type | Message | | Type | Message |
 |---|---|---|---|---|
@@ -331,56 +333,70 @@ type, two bytes payload length (big-endian, Java's default), then the payload.
 | 12 / 13 | AddProps / DelProps | | 15 | RawRequest |
 
 **Requests** (`kr/a.java`), UTF-8 strings each ending in a zero byte. The product id is `1` for
-every toothbrush port (`getProductId()` in each port).
+every toothbrush port; product `0` has the firmware port.
 
+- GetPorts: `1` `00`; the answer is a JSON list of names.
 - GetProps: `1` `00` port `00`, e.g. `31 00 53 6F 6E 69 63 61 72 65 00` for `Sonicare`.
-- PutProps, Subscribe, Unsubscribe: `1` `00` port `00` JSON `00`; byte values inside the JSON as
-  Base64. A PutProps on a binary port sends the raw bytes instead of the JSON.
-- Subscribe carries `{"ttl": …, "subscriber": …}`, Unsubscribe `{"subscriber": …}`
-  (`BluetoothCommunicationStrategy`).
+- Subscribe: `1` `00` port `00` JSON. The app's code has `{"ttl": …, "subscriber": …}`
+  (`BluetoothCommunicationStrategy`); what works on a real brush is `{"timeout": 31536000}` without
+  a zero byte at the end (psb), so Bürstli sends that. The brush answers with the port's values.
+- PutProps changes properties. Bürstli can't build one (`CondorRequest`).
 
-**Responses** (GenericResponse, InitializeResponse; `g.java`): one byte status, the rest are the
-values (for GetProps the properties as JSON). Status codes: 0 no error, 1 not understood, 2 out of
-memory, 3 no such port, 4 not implemented, 5 version not supported, 6 no such property, 7 no such
-operation, 8 no such product, 9 property already exists, 10 no such method, 11 wrong parameters,
-12 invalid parameter, 13 not subscribed, 14 protocol violation.
+**Responses:** one byte status, the rest are the values as JSON, with a zero byte at the end (psb).
+They don't say which request they belong to, so Bürstli asks one at a time. Status codes: 0 no error,
+1 not understood, 2 out of memory, 3 no such port, 4 not implemented, 5 version not supported, 6 no
+such property, 7 no such operation, 8 no such product, 9 property already exists, 10 no such method,
+11 wrong parameters, 12 invalid parameter, 13 not subscribed, 14 protocol violation.
 
-**Change indications** (type 8, the brush reports a change on a subscribed port; `d.java`): a port
-path ending in a zero byte, then the values. The app answers with type 9 and payload `00 00`. The
-exact form of the port path wasn't seen.
+**Change indications** (type 8): `1/Battery` – with a slash –, a zero byte, then only the
+properties that changed, as JSON (psb). Bürstli answers with type 9 and payload `00 00`.
 
-**Initialize:** nothing in the Condor packages sends an InitializeRequest; the app only accepts an
-InitializeResponse like a generic response. Whether a brush expects one first is open.
+The port `sub` on product 0, the brush's list of subscriptions, must not be read: the brush may
+not answer and then hangs up (psb).
 
 ### Ports
 
 The toothbrush ports (`com/philips/cdp/ohc/condor/services/`, product id 1) are the classic
-services again, as JSON properties (all integers unless noted):
+services again, as JSON properties. Bürstli reads the first four:
 
 | Port | Properties |
 |---|---|
-| `Sonicare` | `HandleState`, `HandleTime`, `RoutineIDs` (list), `UserMode` (list), `UserModePos`, `PhysModes` |
-| `RoutineStatus` | `RoutineState`, `Mode` (the routine number), `Intensity`, `Length`, `Duration`, `SessionID`, `BrushingType`, `CoverageThreshold`, `OverpressureThreshold`, `UnderpressureThreshold`, `ScrubbingThreshold` |
+| `Sonicare` | `HandleState`, `HandleTime`, `RoutineIDs` (list), `UserMode` (list), `UserModesPos`, `PhysModes` |
+| `RoutineStatus` | `Mode`, `Intensity`, `MaxIntensity`, `Length`, `Duration`, `SessionID`; the app also knows `RoutineState`, `BrushingType` and thresholds, which an HX742X doesn't send (psb) |
 | `Battery` | `BatteryPercent`, `BatteryMV` |
-| `BrushHead` | `LifetimeLimit`, `LifetimeUsage`, `RemainingBrushings`, `SerialNumber`, `NfcTagVersion`, `RingId`, `FactoryMode`, `BHRR` |
-| `SessionStorage` | `ID`, `LatestID`, `Count`, `Type`, `Control`; the data on the binary port `SessionStorage.b` |
+| `BrushHead` | `LifetimeLimit`, `LifetimeUsage`, `SerialNumber`, `NfcTagVersion`, `RingId`, `FactoryMode`; in the app also `RemainingBrushings`, `BHRR` |
+| `SessionStorage` | `ID`, `LatestID`, `Count`, `Type`, `Version`, `MinSessions`, `Control`; the data on the binary port `SessionStorage.b` |
 | `SensorData` | `Control`, `Sensors`, `Types`; the data on the binary port `SensorData.b` |
 | `Diagnostics` | `PErrors`, `VErrors`, `ExternalFlash`, `InvalidCharger`, `PressureSensor` |
 | `Extended` | `FeatureCtrl`, `FeedbackMode` |
-| `Languages` | `ID`, `Supported` |
+| `Languages` | `ID`, `Supported` (not on an HX742X) |
 
-The names match the classic characteristics, so the values presumably mean the same: `HandleState`
-like `4010`, `RoutineState` like `4082`, `Mode` like `4080` and so on; not checked value by value.
-`UserMode`/`UserModePos` are called "SenseIQ mode" in the app.
+- `HandleState`, `Intensity`, `Length`, `Duration` and the brush head's two numbers mean the same as
+  their classic characteristics (psb). There is no "paused".
+- `Mode` is a **position** in `RoutineIDs`, which holds the classic routine ids. An HX742X has
+  `[0, 5, 1, 2, 0]`: Clean, Sensitive, White+, Gum Health – the same four, in the same order, as the
+  app's list for that model. The HX6600 for kids means other modes by the ids, so Bürstli shows a
+  mode only for HX74 models.
+- `BrushHead.SerialNumber` is the number of the chip in the head. Bürstli doesn't show it and leaves
+  it out of the decoded lines in the log for nerds; the raw Bluetooth lines still contain it.
 
-### A read-only driver would
+### Not read yet
 
-Set up the byte stream (v4 as above), open channel 0, subscribe to `Sonicare`, `RoutineStatus`,
-`Battery` and `BrushHead`, then GetProps each once and follow the change indications. Open before
-that: whether the brush wants an Initialize first, the form of the port path in a change
-indication, and how a real 7100 answers the setup. All of it is best seen in a log from a real
-brush; no further files from the app are needed. Probably doable without an account, but larger
-than Oral-B's driver, and it needs someone with a 7100 to test.
+Both need PutProps, though nothing the user would notice changes (psb does both on an HX742X):
+
+- **Brushing history:** put `ID` and `Type` on `SessionStorage`, then `Control` 0; the record comes
+  on `SessionStorage.b` in the classic format, and `Control` turns 128 when it is complete.
+- **Live pressure:** subscribe to `SensorData.b` and put `Sensors` on `SensorData`; packets as on the
+  classic `4130`.
+
+### To check on a Condor brush
+
+- Does Android ask for pairing, and does the brush connect afterwards – also the second time, and
+  after its address changed?
+- Do battery, mode, intensity, brushing time and brush head match the brush and the official app?
+- While brushing: does the time count up, and does the connection hold for the whole two minutes?
+- On the stand: does the status say charging?
+- HX741X: is `RoutineIDs` there, and do the mode names fit?
 
 ## To check on a real brush
 
@@ -423,7 +439,8 @@ Plain Java/Kotlin, no Flutter. `jadx --no-res` decompiles it; Bluetooth is in `c
   default mode list.
 - Obfuscated, outside those packages: `dp/d1.java` (`h`: routine number → mode, `g`: xian) and
   `dp/e0.java` (`b(device)`: the default list without a device, otherwise the private `e(device)` with the list per model number).
-- Condor: `com/philips/connectivity/condor/` (framing in `bluetooth/communication/e.java`, message
+- Condor: psb has it in `condor_link.py` (byte stream, messages) and `condor_adapter.py` (values),
+  captures in `tests/fixtures/condor_*.json`. In the app: `com/philips/connectivity/condor/` (framing in `bluetooth/communication/e.java`, message
   stream in `f.java`, responses in `g.java`, change indications in `d.java`, message types and
   status codes next to them, requests in `requests/`), the byte stream in
   `com/philips/connectivity/bluetooth/services/handlers/bytestreaming/` (characteristics in

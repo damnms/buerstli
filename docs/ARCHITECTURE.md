@@ -71,7 +71,8 @@ brush, so Bürstli keeps nothing of them. The one thing it stores is the keys ow
 **ADR-5: The driver interface follows reality, not speculation.** It was shaped by the first
 protocol, the Laifen Wave's, and changes only when a real brand doesn't fit: passive drivers came
 with Oral-B, short connections (`wantsPoll`) with its battery, keys with Xiaomi's encrypted
-broadcasts, logging in with one (`KeyKind.LOGIN`), longer packets and unconfirmed writes with its MES613.
+broadcasts, logging in with one (`KeyKind.LOGIN`), longer packets and unconfirmed writes with its MES613,
+answering the brush for as long as the connection lasts (`keepUp`) with Sonicare's Condor models.
 Nothing is added for a brand that might come.
 
 **ADR-6: Experimental drivers only on verified research, and they never change the brush.** A
@@ -96,7 +97,7 @@ app's pairing (e.g. Xiaomi's). Logging in with a key the owner already has, on t
 binding, is a handshake and not such a change (Xiaomi MES613). Standard Bluetooth pairing through Android, which the user
 confirms, is not such a change. When in doubt, it counts as a change.
 
-Exception, decided by the maintainer: the experimental Sonicare driver also switches the mode and
+Exception, decided by the maintainer: the experimental driver for classic Sonicare models also switches the mode and
 the intensity and sets the brush's clock, so that a single test by an owner covers them. Guarded by
 the brush's own list of modes, by reading back (ADR-2) and, for the clock, by reading it first; see
 [SONICARE.md](SONICARE.md#writing).

@@ -6,6 +6,11 @@ All notable changes to Bürstli are documented here. The format follows
 
 ## [Unreleased]
 
+### Added
+- Philips Sonicare 6500 and 7100 (HX741X, HX742X), read-only: battery, status, mode, intensity,
+  brushing time and brush head wear. These brushes speak a protocol of their own ("Condor") and
+  want to be paired once. Experimental, waiting for a test.
+
 ## [0.24.0] - 2026-12-23
 
 ### Added

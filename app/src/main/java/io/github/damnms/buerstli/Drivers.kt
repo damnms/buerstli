@@ -9,6 +9,7 @@ import io.github.damnms.buerstli.drivers.laifen.LaifenWaveV1Driver
 import io.github.damnms.buerstli.drivers.oclean.OcleanDriver
 import io.github.damnms.buerstli.drivers.oralb.OralBPassiveDriver
 import io.github.damnms.buerstli.drivers.sonicare.SonicareClassicDriver
+import io.github.damnms.buerstli.drivers.sonicare.SonicareCondorDriver
 import io.github.damnms.buerstli.drivers.xiaomi.XiaomiMes613Driver
 import io.github.damnms.buerstli.drivers.xiaomi.XiaomiT500Driver
 import io.github.damnms.buerstli.drivers.xiaomi.XiaomiT501Driver
@@ -20,7 +21,6 @@ import java.util.UUID
 object Drivers {
     // Identifiers from the protocol documentation of philips_sonicare_ble and oralb-ha.
     private val SONICARE_CLASSIC = UUID.fromString("477ea600-a260-11e4-ae37-0002a5d50001")
-    private val SONICARE_CONDOR = UUID.fromString("e50ba3c0-af04-4564-92ad-fef019489de6")
     private const val PHILIPS_COMPANY_ID = 477
     private const val PROCTER_AND_GAMBLE_COMPANY_ID = 0x00DC
 
@@ -68,7 +68,8 @@ object Drivers {
             LaifenWaveProDriver, // experimental, listens only
             LaifenWaveSeDriver, // experimental, listens only
             LaifenTc51Driver, // experimental, listens only
-            SonicareClassicDriver, // experimental, read-only
+            SonicareCondorDriver, // experimental, read-only; before the classic one, which also goes by name
+            SonicareClassicDriver, // experimental, switches mode and intensity
             OralBPassiveDriver, // experimental, listens only
             OcleanDriver, // experimental, read-only; query commands only for the X series
             XiaomiT500Driver, // experimental, listens only
@@ -81,8 +82,7 @@ object Drivers {
             KnownBrush("Laifen") { it.name?.startsWith("LFTB") == true },
             KnownBrush("Philips Sonicare") { ad ->
                 ad.name?.let { "Sonicare" in it || it.startsWith("Philips OHC") } == true ||
-                    SONICARE_CLASSIC in ad.serviceUuids || SONICARE_CONDOR in ad.serviceUuids ||
-                    PHILIPS_COMPANY_ID in ad.manufacturerData
+                    SONICARE_CLASSIC in ad.serviceUuids || PHILIPS_COMPANY_ID in ad.manufacturerData
             },
             KnownBrush("Xiaomi") { ad -> xiaomiProductId(ad.serviceData[XIAOMI_SERVICE]) in XIAOMI_TOOTHBRUSHES },
             KnownBrush("Oral-B") { ad ->
