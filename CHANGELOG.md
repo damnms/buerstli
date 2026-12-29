@@ -6,6 +6,8 @@ All notable changes to Bürstli are documented here. The format follows
 
 ## [Unreleased]
 
+## [0.26.0] - 2026-12-29
+
 ### Added
 - Philips Sonicare 6500 and 7100: brushing history with date, mode and the time at too high
   pressure, and a live pressure warning. Experimental, waiting for a test.
