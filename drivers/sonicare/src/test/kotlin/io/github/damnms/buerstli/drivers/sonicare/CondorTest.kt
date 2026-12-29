@@ -12,6 +12,7 @@ import io.github.damnms.buerstli.domain.SupportLevel
 import kotlinx.coroutines.ExperimentalCoroutinesApi
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.test.TestScope
+import kotlinx.coroutines.test.advanceTimeBy
 import kotlinx.coroutines.test.runCurrent
 import kotlinx.coroutines.test.runTest
 import org.junit.Assert.assertArrayEquals
@@ -22,6 +23,7 @@ import org.junit.Assert.assertTrue
 import org.junit.Assert.fail
 import org.junit.Test
 import java.io.IOException
+import java.time.Instant
 import java.util.UUID
 
 /**
@@ -55,6 +57,13 @@ class CondorTest {
         var refusesSubscribing = false
         var silentPorts = emptySet<String>()
         var failFirstSubscriptions = 0
+
+        /** Stored records by session and kind, as the brush sends them, and their layout versions. */
+        val stored = mutableMapOf<Pair<Int, Int>, String>()
+        var versions = mapOf(0 to 2, 5 to 1)
+        var neverFinishes = false
+        private var chosenSession = 0
+        private var chosenRecord = 0
 
         private var versionSettled = false
         private var open = false
@@ -119,10 +128,32 @@ class CondorTest {
                         else -> say(ports.getValue(port))
                     }
                 }
+                3 -> put(words[1], words[2])
+                6 -> say("{}")
                 9 -> Unit
                 else -> complaints += "request of type ${request.type}"
             }
         }
+
+        private fun put(port: String, json: String) {
+            val (name, value) = Json.parse(json).let { it as Map<*, *> }.entries.single()
+            val number = (value as Long).toInt()
+            when ("$port.$name") {
+                "SessionStorage.ID" -> chosenSession = number
+                "SessionStorage.Type" -> chosenRecord = number
+                "SessionStorage.Control", "SensorData.Sensors" -> Unit
+                else -> complaints += "put $json on $port"
+            }
+            say("""{"Type":$chosenRecord,"Version":${versions[chosenRecord]},"ID":$chosenSession,"Control":131}""")
+            if (name != "Control") return
+            val record = stored[chosenSession to chosenRecord] ?: return
+            raw("SessionStorage.b", record)
+            if (!neverFinishes) change("SessionStorage", """{"Version":${versions[chosenRecord]},"Control":128}""")
+        }
+
+        /** A change on a port with raw bytes. */
+        fun raw(port: String, hex: String): Unit =
+            say(8, "1/$port".toByteArray() + 0.toByte() + hex.chunked(2).map { it.toInt(16).toByte() }.toByteArray())
 
         private fun say(json: String): Unit = say(7, byteArrayOf(0) + json.toByteArray() + 0.toByte())
 
@@ -138,8 +169,8 @@ class CondorTest {
     }
 
     /** A session that keeps up, as in the app; starting it is up to the test. */
-    private fun TestScope.sessionWith(brush: FakeCondor): BrushSession {
-        val session = SonicareCondorDriver.open(brush)
+    private fun TestScope.sessionWith(brush: FakeCondor, now: Long = 1_800_000_000): BrushSession {
+        val session = SonicareCondorSession(brush) { now }
         brush.session = session
         backgroundScope.launch { session.keepUp() }
         return session
@@ -160,6 +191,10 @@ class CondorTest {
             CondorRequest.Subscribe("Battery").bytes,
         )
         assertArrayEquals(hex("FE FF 09 00 02 00 00"), CondorRequest.ChangeReceived.bytes)
+        assertArrayEquals(
+            hex("FE FF 03 00 1A 31 00 53 65 73 73 69 6F 6E 53 74 6F 72 61 67 65 00") + "{\"ID\":27}".toByteArray(),
+            CondorRequest.ChooseSession(27).bytes,
+        )
     }
 
     @Test
@@ -382,5 +417,179 @@ class CondorTest {
         assertTrue(notes.any { it.startsWith("subscribe Battery: status 0, ") && "BatteryPercent=67" in it })
         assertTrue(notes.any { "LifetimeUsage=1962" in it })
         assertFalse(notes.any { "SerialNumber" in it })
+    }
+
+    // --- pressure ---
+
+    private val withSensor = hx742x + mapOf("SensorData" to """{"Sensors":0,"Types":3,"Control":1}""", "SensorData.b" to "{}")
+
+    /** Everything Bürstli set on the brush, in order. */
+    private fun FakeCondor.puts() = requests.filter { it.type == 3 }.map { String(it.payload).replace('\u0000', ' ') }
+
+    @Test
+    fun `reads the pressure while brushing, and only then`() = runTest {
+        val brush = FakeCondor(withSensor)
+        val session = sessionWith(brush).apply { start() }
+        runCurrent()
+        assertEquals(listOf("1 SensorData {\"Sensors\":1}"), brush.puts())
+        assertEquals(false, session.state.value.pressureHigh) // the brush only reports changes
+
+        brush.raw("SensorData.b", "0100b50002") // packets of a real HX742X
+        runCurrent()
+        assertEquals(true, session.state.value.pressureHigh)
+
+        brush.raw("SensorData.b", "0100b60000")
+        runCurrent()
+        assertEquals(false, session.state.value.pressureHigh)
+
+        brush.change("Sonicare", """{"HandleState":1}""")
+        runCurrent()
+        assertNull(session.state.value.pressureHigh)
+        assertEquals(1, brush.requests.count { it.type == 6 }) // unsubscribed
+        assertEquals(emptyList<String>(), brush.complaints)
+    }
+
+    @Test
+    fun `pressure packets, shortened and foreign ones too`() {
+        assertEquals(true, CondorCodec.pressureHigh(hex("01 00 B5 00 02")))
+        assertEquals(false, CondorCodec.pressureHigh(hex("01 00 B6")))
+        assertNull(CondorCodec.pressureHigh(hex("02 00 5C 11 00 1D"))) // temperature
+        assertNull(CondorCodec.pressureHigh(ByteArray(0)))
+    }
+
+    // --- brushing history ---
+
+    /** An idle brush with the last sessions of a real HX742X, whose clock was set. */
+    private fun withHistory(count: Int = 102) = FakeCondor(
+        withSensor + mapOf(
+            "Sonicare" to """{"HandleState":1,"RoutineIDs":[0,5,1,2,0],"HandleTime":1796765777}""",
+            "SessionStorage" to """{"LatestID":101,"Count":$count,"Type":0,"MinSessions":384,"Version":2,"ID":0,"Control":0}""",
+            "SessionStorage.b" to "{}",
+        ),
+    ).apply {
+        stored[101 to 0] = "000e77186b6500a000a0000202010000"
+        stored[101 to 5] = "00001508263569010000"
+        stored[100 to 0] = "0065560b6b6400a000a0000202010002"
+        stored[100 to 5] = "00005d01923be2010000"
+        stored[99 to 0] = "00e80c0b6b63004a0078000000000000"
+        stored[99 to 5] = "00002a0df3063e090000"
+    }
+
+    @Test
+    fun `reads the brushing history after connecting`() = runTest {
+        val brush = withHistory(count = 3)
+        val session = sessionWith(brush).apply { start() }
+        runCurrent()
+
+        val history = session.state.value.history
+        assertEquals(listOf(101, 100, 99), history.map { it.number })
+        assertEquals(listOf(160, 160, 74), history.map { it.brushedSeconds })
+        assertEquals(listOf(160, 160, 120), history.map { it.targetSeconds })
+        assertEquals(listOf(ModeName.WHITE_PLUS, ModeName.WHITE_PLUS, ModeName.CLEAN), history.map { it.modeName })
+        assertEquals(listOf(21, 3, 34), history.map { it.highPressureSeconds }) // 20.7, 3.5 and 33.7 s
+        assertEquals(Instant.ofEpochSecond(0x6B18770E), history[0].startedAt)
+        assertEquals(emptyList<String>(), brush.complaints)
+    }
+
+    @Test
+    fun `setting anything but what reading needs is impossible, and the brush is left as it was`() = runTest {
+        val brush = withHistory(count = 1)
+        sessionWith(brush).start()
+        runCurrent()
+
+        assertEquals(
+            listOf("{\"ID\":101}", "{\"Type\":0}", "{\"Control\":0}", "{\"Type\":5}", "{\"Control\":0}", "{\"Type\":0}")
+                .map { "1 SessionStorage $it" },
+            brush.puts(),
+        )
+    }
+
+    @Test
+    fun `a session shows up a moment after brushing`() = runTest {
+        val brush = withHistory(count = 1)
+        val session = sessionWith(brush).apply { start() }
+        runCurrent()
+        assertEquals(listOf(101), session.state.value.history.map { it.number })
+
+        brush.change("Sonicare", """{"HandleState":2}""")
+        runCurrent()
+        brush.stored[102 to 0] = "00ff78186b66007800780000000000" // made up, as is the next
+        brush.stored[102 to 5] = "000000000000e02e0000"
+        brush.change("Sonicare", """{"HandleState":1}""")
+        brush.change("SessionStorage", """{"LatestID":102}""")
+        runCurrent()
+        advanceTimeBy(3_100)
+        runCurrent()
+        assertEquals(102, session.state.value.history.first().number)
+    }
+
+    @Test
+    fun `a record that never ends stops the history, not the rest`() = runTest {
+        val brush = withHistory().apply { neverFinishes = true }
+        val session = sessionWith(brush).apply { start() }
+        advanceTimeBy(10_000)
+
+        assertTrue(session.state.value.history.isEmpty())
+        assertTrue(session.takeNotes().any { it == "history: record 0 incomplete, 1 pieces" })
+
+        brush.change("Battery", """{"BatteryPercent":50}""")
+        runCurrent()
+        assertEquals(50, session.state.value.batteryPercent)
+    }
+
+    @Test
+    fun `a layout nobody has seen isn't guessed`() = runTest {
+        val brush = withHistory(count = 1).apply { versions = mapOf(0 to 3, 5 to 1) }
+        val session = sessionWith(brush).apply { start() }
+        runCurrent()
+        assertTrue(session.state.value.history.isEmpty())
+    }
+
+    @Test
+    fun `without the storage port nothing is asked`() = runTest {
+        val brush = FakeCondor(withSensor + ("Sonicare" to """{"HandleState":1}"""))
+        sessionWith(brush).start()
+        runCurrent()
+        assertTrue(brush.puts().isEmpty())
+    }
+
+    @Test
+    fun `a time at too high pressure that doesn't fit the session is dropped`() {
+        val record = hex("00 00 15 08 26 35 69 01 00 00") // 160 s in all
+        assertEquals(21, CondorCodec.highPressureSeconds(record, 160))
+        assertNull(CondorCodec.highPressureSeconds(record, 120))
+        assertNull(CondorCodec.highPressureSeconds(byteArrayOf(0), 0))
+    }
+
+    @Test
+    fun `a record in several pieces is put together`() {
+        assertArrayEquals(hex("00 01 02 03 04"), CondorCodec.record(listOf(hex("00 01 02"), hex("01 03 04"))))
+    }
+
+    private fun stored(number: Int, stamp: Long) = CondorSession(number, stamp, seconds = 120, targetSeconds = 120, routineId = 0)
+
+    /** Starts as seconds before now, null without a date. */
+    private fun ages(clockNow: Long?, vararg sessions: CondorSession): List<Long?> {
+        val now = 1_800_000_000L
+        return CondorCodec.history(sessions.toList(), clockNow, now) { null }.map { r -> r.startedAt?.let { now - it.epochSecond } }
+    }
+
+    @Test
+    fun `a clock that was never set still dates the sessions, by its distance`() {
+        // The clock of issue #18: 169 days since the brush first woke up.
+        assertEquals(listOf(1_000L, 90_000L), ages(14_631_662, stored(27, 14_630_662), stored(26, 14_541_662)))
+        assertEquals(listOf(null), ages(null, stored(27, 14_630_662)))
+    }
+
+    @Test
+    fun `where the clock started over, older sessions get no date`() {
+        assertEquals(listOf(1_000L, null, null), ages(5_000, stored(9, 4_000), stored(8, 9_000), stored(7, 3_000)))
+        assertEquals(listOf(null), ages(5_000, stored(9, 6_000))) // later than the clock itself
+        assertEquals(listOf(null), ages(1_800_000_000, stored(9, 6_000))) // the clock was set since
+    }
+
+    @Test
+    fun `dates in the future are none`() {
+        assertEquals(listOf(null), ages(1_800_000_000, stored(9, 1_900_000_000)))
     }
 }

@@ -1,5 +1,8 @@
 package io.github.damnms.buerstli.drivers.sonicare
 
+import io.github.damnms.buerstli.domain.BrushingRecord
+import io.github.damnms.buerstli.domain.ModeName
+import java.time.Instant
 import java.util.UUID
 
 /** One message of the Condor protocol, put together from the packets of the byte stream. */
@@ -14,6 +17,23 @@ internal class CondorAnswer(val status: Int?, val json: Any?) {
     /** The port's properties; null if the brush refused or sent something else. */
     val properties: Map<*, *>? get() = (json as? Map<*, *>)?.takeIf { status == 0 && it.isNotEmpty() }
 }
+
+/** Something the brush reports by itself: JSON, or raw bytes on the ports that end in ".b". */
+internal class CondorChange(val port: String, val body: ByteArray) {
+    /** The properties that changed; null for raw bytes. */
+    val properties: Map<*, *>? =
+        if (port.endsWith(".b")) null else Json.parse(CondorCodec.text(body, 0)) as? Map<*, *>
+}
+
+/** A brushing session as the brush stores it. [stamp] is its own clock at the start. */
+internal data class CondorSession(
+    val number: Int,
+    val stamp: Long,
+    val seconds: Int,
+    val targetSeconds: Int,
+    val routineId: Int?,
+    val highPressureSeconds: Int? = null,
+)
 
 /**
  * Philips' newer protocol, called "Condor": a byte stream over a few characteristics, messages in
@@ -70,14 +90,103 @@ internal object CondorCodec {
         json = if (payload.size > 1) Json.parse(text(payload, 1)) else null,
     )
 
-    /** A change the brush reports: "1/Battery", a zero byte, the changed properties. */
-    fun change(payload: ByteArray): Map<*, *>? {
+    /** A change the brush reports: "1/Battery", a zero byte, the changed properties or raw bytes. */
+    fun change(payload: ByteArray): CondorChange? {
         val end = payload.indexOf(0.toByte())
-        return if (end < 0) null else Json.parse(text(payload, end + 1)) as? Map<*, *>
+        if (end < 0) return null
+        val port = String(payload, 0, end, Charsets.UTF_8).substringAfter('/')
+        return CondorChange(port, payload.copyOfRange(end + 1, payload.size))
     }
 
+    // --- pressure ---
+
+    /**
+     * As on the classic brushes, sent only when it changes. Shortened to 3 bytes, the packet has
+     * lost the zeros at its end: the pressure is fine again. Null for other packets.
+     */
+    fun pressureHigh(v: ByteArray): Boolean? =
+        if (v.size == 3 && SonicareCodec.u16(v) == 1) false else SonicareCodec.pressureHigh(v)
+
+    // --- brushing history ---
+
+    /** What the brush keeps of a session, and the version of each layout that was seen. */
+    const val RECORD_SESSION = 0
+    const val RECORD_PRESSURE = 5
+    val RECORD_VERSIONS = mapOf(RECORD_SESSION to 2L, RECORD_PRESSURE to 1L)
+
+    /** Every piece starts with its number; the record goes on after it. */
+    fun record(pieces: List<ByteArray>): ByteArray =
+        pieces.drop(1).fold(pieces.first()) { all, piece -> all + piece.drop(1).toByteArray() }
+
+    /** The classic layout (see [SonicareCodec.session]); the mode is taken from the routine id. */
+    fun session(v: ByteArray): CondorSession? {
+        if (v.size < 13) return null
+        return CondorSession(
+            number = SonicareCodec.u16(v, 5)!!,
+            stamp = SonicareCodec.u32(v, 1)!!,
+            seconds = SonicareCodec.u16(v, 7)!!,
+            targetSeconds = SonicareCodec.u16(v, 9)!!,
+            routineId = v.getOrNull(13)?.let { it.toInt() and 0xFF },
+        )
+    }
+
+    /**
+     * How long the pressure was too high. The record holds the time at three levels, in hundredths
+     * of a second. It doesn't name its session, so the three must add up to [seconds].
+     */
+    fun highPressureSeconds(v: ByteArray, seconds: Int): Int? {
+        if (v.size < 8) return null
+        val high = SonicareCodec.u16(v, 2)!!
+        val sum = high + SonicareCodec.u16(v, 4)!! + SonicareCodec.u16(v, 6)!!
+        if (kotlin.math.abs(sum - seconds * 100) > maxOf(200, seconds * 3)) return null
+        return (high + 50) / 100
+    }
+
+    /**
+     * The sessions, newest first, with dates where possible. A brush whose clock was never set
+     * counts seconds from 0. Then the distance to [clockNow], its clock at the time [now], tells
+     * when a session was. That works as long as the count never started over (e.g. empty battery):
+     * going back in time it must keep falling. From the first session that breaks this on, or if
+     * the clock was set since, there is no date.
+     */
+    fun history(
+        sessions: Collection<CondorSession>,
+        clockNow: Long?,
+        now: Long,
+        mode: (Int) -> ModeName?,
+    ): List<BrushingRecord> {
+        var ceiling = clockNow?.takeIf { it < SonicareCodec.CLOCK_SET_AFTER }
+        return sessions.sortedByDescending { it.number }.map { s ->
+            val below = ceiling
+            val start = when {
+                s.stamp >= SonicareCodec.CLOCK_SET_AFTER -> {
+                    ceiling = null
+                    s.stamp.takeIf { it <= now + CLOCK_SLACK_S }
+                }
+                below != null && clockNow != null && s.stamp + s.seconds <= below + CLOCK_SLACK_S -> {
+                    ceiling = s.stamp
+                    now - (clockNow - s.stamp)
+                }
+                else -> {
+                    ceiling = null
+                    null
+                }
+            }
+            BrushingRecord(
+                number = s.number,
+                brushedSeconds = s.seconds,
+                startedAt = start?.let { Instant.ofEpochSecond(it) },
+                modeName = s.routineId?.let(mode),
+                targetSeconds = s.targetSeconds.takeIf { it > 0 },
+                highPressureSeconds = s.highPressureSeconds,
+            )
+        }
+    }
+
+    private const val CLOCK_SLACK_S = 60L
+
     /** UTF-8 from [from] on, without the zero byte at the end. */
-    private fun text(v: ByteArray, from: Int) = String(v, from, v.size - from, Charsets.UTF_8).trimEnd('\u0000')
+    fun text(v: ByteArray, from: Int) = String(v, from, v.size - from, Charsets.UTF_8).trimEnd('\u0000')
 }
 
 /** Collects the pieces of the byte stream until a message is complete. */
@@ -112,7 +221,8 @@ internal class CondorAssembler {
 
 /**
  * The only messages Bürstli ever sends to a Condor brush: hello, what is there, what it says, tell
- * me when it changes, and "got it". The one that changes properties can't be built here.
+ * me when it changes, and "got it". Of the message that sets properties only what reading needs can
+ * be built here: which stored session to send, and the pressure sensor. Nothing sets an option.
  */
 internal sealed class CondorRequest(type: Int, payload: ByteArray, val what: String) {
     val bytes: ByteArray = CondorMessage(type, payload).encode()
@@ -133,6 +243,25 @@ internal sealed class CondorRequest(type: Int, payload: ByteArray, val what: Str
         "subscribe $port",
     )
 
+    class Unsubscribe(port: String) :
+        CondorRequest(6, text(PRODUCT) + text(port) + "{}".toByteArray(), "unsubscribe $port")
+
+    /** The stored session the next [SendRecord] is about. */
+    class ChooseSession(number: Int) :
+        CondorRequest(3, put("SessionStorage", "ID", number), "choose session $number") {
+        init { require(number in 1..0xFFFE) { "no such session: $number" } }
+    }
+
+    /** What to send of it: [CondorCodec.RECORD_SESSION] or [CondorCodec.RECORD_PRESSURE]. */
+    class ChooseRecord(kind: Int) : CondorRequest(3, put("SessionStorage", "Type", kind), "choose record $kind") {
+        init { require(kind in CondorCodec.RECORD_VERSIONS) { "no such record: $kind" } }
+    }
+
+    data object SendRecord : CondorRequest(3, put("SessionStorage", "Control", 0), "send the record")
+
+    /** The pressure sensor only (bit 0), like the classic driver. */
+    data object StreamPressure : CondorRequest(3, put("SensorData", "Sensors", 1), "pressure sensor")
+
     /** The answer to a reported change. */
     data object ChangeReceived : CondorRequest(9, byteArrayOf(0, 0), "change received")
 
@@ -141,5 +270,8 @@ internal sealed class CondorRequest(type: Int, payload: ByteArray, val what: Str
         const val PRODUCT = "1"
 
         fun text(s: String) = s.toByteArray() + 0.toByte()
+
+        fun put(port: String, property: String, value: Int) =
+            text(PRODUCT) + text(port) + "{\"$property\":$value}".toByteArray()
     }
 }

@@ -503,6 +503,10 @@ class BleConnector(
                     s.takeNotes().forEach { diag.log(it) }
                     diag.log("ready")
                     _state.value = Connection.Connected(name, driver, s, g.device)
+                    while (true) {
+                        delay(NOTES_EVERY_MS)
+                        s.takeNotes().forEach { diag.log(it) }
+                    }
                 } catch (e: IOException) {
                     keepingUp.cancel()
                     s.takeNotes().forEach { diag.log(it) }
@@ -557,6 +561,7 @@ class BleConnector(
     private companion object {
         // The brush can take a while to advertise again after a disconnect.
         const val SCAN_TIMEOUT_MS = 30_000L
+        const val NOTES_EVERY_MS = 2_000L
         const val UNSUPPORTED_GRACE_MS = 4_000L
         const val PASSIVE_SILENCE_MS = 30_000L
         const val AD_REPEAT_MS = 10_000L

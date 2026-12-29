@@ -122,8 +122,8 @@ interface BrushSession {
 
     /**
      * What the session saw that the raw log can't show (e.g. decrypted data), for the diagnostics
-     * log. Returns each note once; the adapter asks after [start], or, for passive sessions, after
-     * every advertisement and every short connection.
+     * log. Returns each note once; the adapter asks after [start] and every few seconds from then
+     * on, or, for passive sessions, after every advertisement and every short connection.
      */
     fun takeNotes(): List<String> = emptyList()
 

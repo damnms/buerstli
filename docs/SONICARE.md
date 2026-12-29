@@ -22,7 +22,7 @@ No code was copied from either; this file describes the protocol in our own word
 | Models | Bluetooth name | Status | Shows |
 |---|---|---|---|
 | classic: DiamondClean, Prestige, ExpertClean, Kids, … | `Philips Sonicare`, `Philips OHC` | 🧪 experimental; ✅ reading confirmed on a DiamondClean 9000 (HX960X) | battery, status, mode, intensity, brushing time, brush head wear; from the official app, untested: model number, firmware, mode names per model, brushing history, live pressure, switching mode and intensity, setting the clock |
-| 6500, 7100 (HX741X, HX742X) | `Philips Sonicare` | 🧪 experimental, read-only, not tried with Bürstli yet: a different protocol, [Condor](#condor) | battery, status, mode, intensity, brushing time, brush head wear, model number, firmware |
+| 6500, 7100 (HX741X, HX742X) | `Philips Sonicare` | 🧪 experimental, read-only; ✅ reading confirmed on an HX742X: a different protocol, [Condor](#condor) | battery, status, mode, intensity, brushing time, brush head wear, model number, firmware; untested: brushing history, live pressure |
 
 ## Seen on a real brush
 
@@ -255,8 +255,8 @@ The newer protocol of the 6500 and 7100 series (HX741X, HX742X) and the Sonicare
 
 Sources: the app 10.21.1, and psb as of 2026-12-27, which by now supports these brushes and holds
 captures of a real HX742X with firmware 1.8.20.0. **What was seen on a real brush wins** (ADR-6);
-marked "psb" below. An owner's report for an HX742X (sold as HX742C, same firmware) is in
-[issue #18](https://github.com/damnms/buerstli/issues/18): its services match psb's capture.
+marked "psb" below. An owner tried Bürstli on another one, see
+[Seen on a real Condor brush](#seen-on-a-real-condor-brush).
 
 Condor has three layers: a byte stream over a few characteristics (reliable, with sequence numbers
 and acks), Condor messages in that stream, and ports with JSON properties in the messages. There is
@@ -340,7 +340,9 @@ every toothbrush port; product `0` has the firmware port.
 - Subscribe: `1` `00` port `00` JSON. The app's code has `{"ttl": …, "subscriber": …}`
   (`BluetoothCommunicationStrategy`); what works on a real brush is `{"timeout": 31536000}` without
   a zero byte at the end (psb), so Bürstli sends that. The brush answers with the port's values.
-- PutProps changes properties. Bürstli can't build one (`CondorRequest`).
+- PutProps: `1` `00` port `00` JSON, without a zero byte at the end (psb). Sets properties; for the
+  few Bürstli sets, see [What Bürstli sets](#what-bürstli-sets).
+- Unsubscribe: `1` `00` port `00` `{}` (psb).
 
 **Responses:** one byte status, the rest are the values as JSON, with a zero byte at the end (psb).
 They don't say which request they belong to, so Bürstli asks one at a time. Status codes: 0 no error,
@@ -349,7 +351,7 @@ such property, 7 no such operation, 8 no such product, 9 property already exists
 11 wrong parameters, 12 invalid parameter, 13 not subscribed, 14 protocol violation.
 
 **Change indications** (type 8): `1/Battery` – with a slash –, a zero byte, then only the
-properties that changed, as JSON (psb). Bürstli answers with type 9 and payload `00 00`.
+properties that changed, as JSON (psb), or raw bytes on the ports ending in `.b`. Bürstli answers with type 9 and payload `00 00`.
 
 The port `sub` on product 0, the brush's list of subscriptions, must not be read: the brush may
 not answer and then hangs up (psb).
@@ -357,7 +359,7 @@ not answer and then hangs up (psb).
 ### Ports
 
 The toothbrush ports (`com/philips/cdp/ohc/condor/services/`, product id 1) are the classic
-services again, as JSON properties. Bürstli reads the first four:
+services again, as JSON properties. Bürstli reads the first six:
 
 | Port | Properties |
 |---|---|
@@ -380,21 +382,61 @@ services again, as JSON properties. Bürstli reads the first four:
 - `BrushHead.SerialNumber` is the number of the chip in the head. Bürstli doesn't show it and leaves
   it out of the decoded lines in the log for nerds; the raw Bluetooth lines still contain it.
 
-### Not read yet
+### Brushing history
 
-Both need PutProps, though nothing the user would notice changes (psb does both on an HX742X):
+As psb found it on an HX742X; the layouts are the classic ones. After subscribing to
+`SessionStorage` (its answer has `LatestID` and `Count`) and `SessionStorage.b`, for each session:
 
-- **Brushing history:** put `ID` and `Type` on `SessionStorage`, then `Control` 0; the record comes
-  on `SessionStorage.b` in the classic format, and `Control` turns 128 when it is complete.
-- **Live pressure:** subscribe to `SensorData.b` and put `Sensors` on `SensorData`; packets as on the
-  classic `4130`.
+1. PutProps `{"ID":27}` on `SessionStorage`: which session.
+2. `{"Type":0}`: the session itself, or `{"Type":5}`: its pressure.
+3. `{"Control":0}`: send it. The record comes as change indications on `SessionStorage.b`, every
+   piece starting with its number; then `SessionStorage` reports `Control` 128 and the layout's
+   `Version`. Bürstli reads only the versions psb saw: 2 for type 0, 1 for type 5.
+
+At the end Bürstli puts `{"Type":0}` again, because the port's counters are about the chosen type.
+
+- **Session** (type 0): start (u32), number (u16), seconds brushed (u16), routine length (u16), mode
+  position, intensity, routine id, from byte 1 on. The mode is taken from the routine id.
+- **Pressure** (type 5): from byte 2 on 3 × u16, the time at too high, medium and low pressure in
+  hundredths of a second. It doesn't name its session, so Bürstli takes it only if the three add up
+  to the time brushed.
+- **When it was:** a brush whose clock was never set counts seconds from 0, like the one in issue
+  #18 (`HandleTime` 14631662, 169 days). Bürstli doesn't set the clock; it takes the distance to the
+  brush's clock now. If the count started over (empty battery), older sessions can't be dated.
+  Bürstli notices when a session's stamp isn't below the next one's, and shows the number instead of
+  a date from there on. It can't notice if the new count has already passed the old stamps; then a
+  date from before the restart is wrong.
+
+Bürstli reads up to 30 sessions after connecting, newest first, and new ones 3 s after brushing
+(the brush needs that long to store them, psb). Not while brushing.
+
+### Live pressure
+
+Subscribe to `SensorData.b`, then PutProps `{"Sensors":1}` on `SensorData` (bit 0: pressure; psb).
+Packets as on the classic `4130`, only when the pressure gets too high and when that is over; a
+packet can lose the zeros at its end. Bürstli does this when brushing starts and unsubscribes when
+it ends, like psb; the brush switches the sensor off by itself.
+
+### What Bürstli sets
+
+Only what is above: `ID`, `Type` and `Control` on `SessionStorage`, `Sensors` on `SensorData`. They
+choose what the brush sends and change no option. Nothing else can be built (`CondorRequest`), and a
+test checks every one.
+
+### Seen on a real Condor brush
+
+An HX742X (sold as HX742C), firmware 1.8.20.0, with Bürstli 0.25.0 on 2026-12-29
+([issue #18](https://github.com/damnms/buerstli/issues/18)); the packets are in
+`CondorRealBrushTest`. Confirmed by its owner: connecting and reconnecting, battery, status, mode,
+intensity, brushing time and brush head, and the connection holds while brushing. The brush offered
+version 4, packets up to 244 bytes and buffers of 765 and 0 bytes, so channel 1 can't be used.
 
 ### To check on a Condor brush
 
-- Does Android ask for pairing, and does the brush connect afterwards – also the second time, and
-  after its address changed?
-- Do battery, mode, intensity, brushing time and brush head match the brush and the official app?
-- While brushing: does the time count up, and does the connection hold for the whole two minutes?
+- History: do the sessions show up, are number, date, mode and time right, and are they still there
+  in the official app? Does a new one appear a few seconds after brushing?
+- Pressure: does "too high" show when pressing hard?
+- Does Android ask for pairing the first time?
 - On the stand: does the status say charging?
 - HX741X: is `RoutineIDs` there, and do the mode names fit?
 

@@ -15,7 +15,7 @@ import io.github.damnms.buerstli.domain.ToothbrushDriver
 object SonicareCondorDriver : ToothbrushDriver {
     override val model = BrushModel(brand = "Philips", name = "Sonicare")
     override val supportLevel = SupportLevel.EXPERIMENTAL
-    override val capabilities = Capabilities(modes = emptyList())
+    override val capabilities = Capabilities(modes = emptyList(), history = SupportLevel.EXPERIMENTAL)
     override val mayNeedPairing = true
 
     private const val PHILIPS_COMPANY_ID = 477

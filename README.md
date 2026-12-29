@@ -31,7 +31,7 @@ Bluetooth, and that's it — the app doesn't even have the permission to access 
 | | other Oclean models | 🧪 experimental | model, battery |
 | [Oral-B](docs/ORAL-B.md) | iO, Genius, Smart, Pro, Triumph | 🧪 experimental | status, mode, pressure, battery, brushing history; changing modes on the button, area timer, ring colour, brush head reminder, lights |
 | [Philips Sonicare](docs/SONICARE.md) | DiamondClean, Prestige, ExpertClean, Kids, … | 🧪 experimental ¹ | battery, mode, intensity, brush head; switching mode and intensity |
-| | 6500, 7100 (HX741X, HX742X) | 🧪 experimental | battery, status, mode, intensity, brushing time, brush head |
+| | 6500, 7100 (HX741X, HX742X) | 🧪 experimental ⁵ | battery, status, mode, intensity, brushing time, brush head, pressure, brushing history |
 | [Xiaomi](docs/XIAOMI.md) | T500, T700, T700i, T501 | 🧪 experimental ² | brushing/off, score of the last session |
 | | Electric Toothbrush Pro MES613 | 🧪 experimental ⁴ | battery, charging, firmware; with the bindkey, battery also without a login |
 | | 20 more models in Mi Home | 🔍 recognized | a report |
@@ -43,6 +43,7 @@ The T500 must have been set up with Mi Home once.
 ³ Reading confirmed by an owner's reports – thanks! Changing settings is new and waits for their test.
 ⁴ Reading confirmed by an owner – thanks! It gives its values only after a login: Bürstli connects for a moment and logs in with the brush's token
 ([details](docs/XIAOMI.md#token)). How owners get the token isn't confirmed yet.
+⁵ Reading confirmed by the owner of a 7100 (HX742X) – thanks! Pressure and history are new and wait for a test.
 
 Everything each brush shows, its Bluetooth name and what is still untested: follow the brand's link.
 
@@ -102,9 +103,9 @@ What a report would settle, per brand:
   thanks! New and waiting for a test: area timer on and off, the brush head's age, the lights.
   One report from an older Genius or Smart would settle the rest.
   [What to check](docs/ORAL-B.md#to-check-on-a-real-brush)
-- **Philips Sonicare 6500 and 7100 (HX741X, HX742X):** they speak a different protocol
-  ("Condor"), and their driver is new. Does it connect, and do battery, mode and brushing time match
-  the brush? [What to check](docs/SONICARE.md#to-check-on-a-condor-brush)
+- **Philips Sonicare 6500 and 7100 (HX741X, HX742X):** reading is confirmed on an HX742X –
+  thanks! New: does the brushing history show up with the right dates, and does the pressure warning
+  work? Nobody has tried a 6500 (HX741X) yet. [What to check](docs/SONICARE.md#to-check-on-a-condor-brush)
 - **Xiaomi:** the T500, T700, T700i and T501 have drivers that only listen. The T700 and T501
   broadcast encrypted; with the brush's key ([how to get it](docs/XIAOMI.md#bindkey)) Bürstli reads
   them – brush once, then copy the nerd log. **MES613:** reading is confirmed –
@@ -156,7 +157,7 @@ No code was copied from any of them, and none from an official app.
 
 Bürstli was written with the help of an AI assistant (Claude). For the Laifen Wave, the protocol
 was verified step by step on a real brush, and the parser is tested against packets captured from
-that brush. The Philips Sonicare driver was confirmed on a real DiamondClean 9000. Everything else
+that brush. The Philips Sonicare drivers were confirmed on a real DiamondClean 9000 and a 7100. Everything else
 is built on other people's research or on what the official app does (see Credits), and stays
 experimental until an owner confirms it.
 
